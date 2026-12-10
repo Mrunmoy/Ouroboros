@@ -14,7 +14,11 @@ mkdir -p "${ROOT_DIR}/qualification/evidence"
 echo $$ > "${ROOT_DIR}/qualification/evidence/launcher.pid"
 
 busy() {
-    pgrep -af 'clio-soak|test_atlas|aeolus|atlas_fuse' >/dev/null 2>&1
+    # pgrep -af prints its own command line, which contains this pattern.
+    # Drop that line or the waiter never observes an idle machine.
+    local hits
+    hits="$(pgrep -af 'clio-soak|test_atlas|aeolus|atlas_fuse' || true)"
+    printf '%s\n' "${hits}" | grep -v -e 'pgrep' -e 'endurance_when_idle' | grep -q .
 }
 
 load_ok() {
