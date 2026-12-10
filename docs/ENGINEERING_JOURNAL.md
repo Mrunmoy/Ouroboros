@@ -103,4 +103,4 @@ A missing required tool exits 1 and writes `build/limitations/`. Do not turn tha
 
 ## Next command
 
-The four eight-hour campaigns have finished. Do not start them again. Do not push, tag, or publish. Do not SSH to `pi2b`. On hpserver1 the artifacts live on `/mnt/ssd1`, not under `/home`.
+The four eight-hour campaigns have finished and the remote trees have been removed. Pi path `~/ouroboros-freeze` is gone. hpserver1 path `/mnt/ssd1/litu/ouroboros-freeze` and the `/home/litu/ouroboros-freeze` symlink are gone. HelixDrift and the other disks were left in place. The kept copies are `qualification/evidence/pi3b-502123f/` and `qualification/evidence/hpserver1-502123f/`. Do not start the campaigns again. Do not push, tag, or publish. Do not SSH to `pi2b`.
