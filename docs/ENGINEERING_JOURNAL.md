@@ -57,7 +57,7 @@ The script writes `qualification/evidence/launcher.pid`, waits until those workl
 
 Expected `k_full` and `k_contention` rejects are not successful deliveries. `unexpected` must stay 0.
 
-The desktop launcher is pid 3133352 (`qualification/evidence/launcher.pid`). It is still waiting. Clio, the Atlas fuse test, and the Aeolus endurance processes are running on this machine. Do not start a second desktop launcher.
+The desktop launcher pid 3133352 was stopped on 2026-12-10 after the four campaigns were placed on other machines. `qualification/evidence/campaigns-distributed` records the assignment. `tools/endurance_when_idle.sh` now exits if that file exists. Do not start another desktop launcher. Clio, the Atlas fuse test, and the Aeolus endurance processes were left running.
 
 ## Pi 3B+ native campaign
 
@@ -67,7 +67,15 @@ Checked 2026-12-10: model string matches, load 0.00, no mnemosyne, soak, cmake, 
 
 Frozen tree `502123f299241ea32796c9b37fb01fbc5e1731d0` is at `~/ouroboros-freeze/502123f299241ea32796c9b37fb01fbc5e1731d0` on the Pi. `qualification/endurance.cpp` SHA-256 matches the host: `8428b0eec6b2a34c03cdd9314bd77ccd83b426a6b79550a7e12aa0a6c6fff3f4`. Native binary SHA-256 `09a6c85d5543b1cccf9d743f65be6689e770db6293f86251f7b662f2bb8d56f7`, ELF AArch64, g++ 14.2.0 `-O2 -mcpu=native`. A 3 second smoke delivered 14913242 records with `unexpected=0`.
 
-The eight-hour run is SPSC with `--overload`, pid 6482, wrapper pid 6480, `nice -n 19`. One campaign, not four: the board has 1 GiB. The other three modes stay on the desktop launcher. Evidence on the Pi is `evidence/` under that tree. A desktop copy lands in `qualification/evidence/pi3b-502123f/` while the run is in progress and again when `evidence/exit_code` appears. The final eight-hour summary is not available until that file exists.
+The eight-hour run is SPSC with `--overload`, pid 6482, wrapper pid 6480, `nice -n 19`. It was left running. A sidecar appends load, memory, and RSS to `evidence/pi-resources.log` every 60 seconds. The in-process `rss_kb` field is 0; use the sidecar for memory. Evidence copies to `qualification/evidence/pi3b-502123f/` until `evidence/exit_code` exists.
+
+## hpserver1
+
+SSH host `hpserver1` (`hpserver1.localdomain`, user `litu`) answered. Ubuntu 6.8.0, x86_64, 2 CPUs, 5.8 GiB RAM with about 4.6 GiB available, load 0.00. No Ouroboros, Atlas, Clio, Aeolus, or Aether process. Idle GitHub runner listeners and `monitor_blackeye.py` on `/dev/ttyUSB0` were left running. Nothing in SSH configuration or system settings was changed.
+
+The same revision `502123f` was built natively with g++ 13.3.0 `-O2 -march=native`. Source SHA-256 matches the Pi and the host. Binary SHA-256 `56f5bd0f8c61ac1dc18f173250d7638cea2f7b26779b0606be3172847f0e34b8`, ELF x86-64. Two-second smokes: MPSC delivered 23595471 rejected 812858; SPMC delivered 25231565 rejected 21684; history delivered 28825032. All three had `unexpected=0`.
+
+Eight-hour processes, `nice -n 19`: MPSC pid 336150, SPMC pid 336144, history pid 336151. They share the two cores. `evidence/resources.log` records load, memory, and per-process RSS every 60 seconds. Campaign logs record integrity counters on the same interval. Copies land in `qualification/evidence/hpserver1-502123f/` until each mode has an exit file. The eight-hour terminal results are not available until then.
 
 ## Toolchains off PATH
 
@@ -93,4 +101,4 @@ A missing required tool exits 1 and writes `build/limitations/`. Do not turn tha
 
 ## Next command
 
-Leave both launchers alone. Read `qualification/evidence/launcher.pid` and the Pi `evidence/campaign.pid` before starting anything else. Do not push, tag, or publish. Do not SSH to `pi2b`.
+Do not start `tools/endurance_when_idle.sh`. The four campaigns are already running. Read `qualification/evidence/campaigns-distributed` before touching them. Do not push, tag, or publish. Do not SSH to `pi2b`.
