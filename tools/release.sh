@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 #
-# Local packaging and release-gate checks. This script does not push or tag.
+# Local packaging and release-gate checks. package and gate do not push.
+# trigger creates the GitHub release only when publication is authorised and
+# the exact commit already has a successful CI push on main. It does not move
+# an existing tag.
 
 set -euo pipefail
 
@@ -117,11 +120,58 @@ cmd_gate() {
 
 cmd_trigger() {
     if [[ "${OUROBOROS_RELEASE_PUBLISH:-}" != "1" ]]; then
-        echo "Refusing to dispatch a GitHub release. Set OUROBOROS_RELEASE_PUBLISH=1 only after explicit owner approval." >&2
+        echo "Refusing to publish. Set OUROBOROS_RELEASE_PUBLISH=1 only after explicit owner approval." >&2
         exit 1
     fi
-    echo "Error: publication is still not wired to run from this workstation." >&2
-    exit 1
+    local sha tag
+    sha="$(git rev-parse HEAD)"
+    tag="$(version_tag)"
+    if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+        echo "Refusing to move existing tag ${tag}." >&2
+        exit 1
+    fi
+    if git rev-parse -q --verify "refs/tags/v1.0.0" >/dev/null; then
+        local published
+        published="$(git rev-parse v1.0.0)"
+        if [[ ${published} != "df296508079fc47de9775cf9f027ac03c9cdbae9" ]]; then
+            echo "Refusing to publish. v1.0.0 is not the published tag." >&2
+            exit 1
+        fi
+    fi
+    gh run list --workflow ci.yml --commit "${sha}" --branch main --json name,headSha,headBranch,event,conclusion \
+        > build/release-runs.json
+    python3 - <<'PY'
+import json
+from pathlib import Path
+src = Path("build/release-runs.json")
+rows = []
+for run in json.loads(src.read_text() or "[]"):
+    rows.append({
+        "name": run.get("name"),
+        "path": ".github/workflows/ci.yml",
+        "head_sha": run.get("headSha"),
+        "head_branch": run.get("headBranch"),
+        "event": run.get("event"),
+        "conclusion": run.get("conclusion"),
+    })
+src.write_text(json.dumps(rows))
+PY
+    local decision
+    decision="$(OUROBOROS_RELEASE_EVENT=workflow_dispatch OUROBOROS_RELEASE_SHA="${sha}" \
+        OUROBOROS_CI_RUNS_JSON=build/release-runs.json ./tools/release.sh gate)"
+    printf '%s\n' "${decision}"
+    if ! grep -q '^should_release=true$' <<<"${decision}"; then
+        echo "Refusing to publish ${sha}. The release gate did not accept it." >&2
+        exit 1
+    fi
+    cmd_package
+    gh release create "${tag}" \
+        --target "${sha}" \
+        --title "${tag}" \
+        --notes-file docs/ENDURANCE.md \
+        "dist/ouroboros-${tag}.tar.gz" \
+        "dist/ouroboros-${tag}.tar.gz.sha256"
+    echo "[release] Published ${tag} at ${sha}. v1.0.0 was not moved."
 }
 
 cmd="${1:-help}"

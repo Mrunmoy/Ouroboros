@@ -78,6 +78,10 @@ Producer and consumer in the Zephyr app share priority 0. `k_yield` only switche
 
 Host throughput and footprint are in `docs/PERFORMANCE.md`. Boost.Lockfree is not installed, so that comparison was not executed. FreeRTOS stream buffers and Zephyr message queues were not timed against the rings: both include a scheduler wait, and a wait-free transfer is a different workload. Timing them together would report the scheduler, not the buffer. The RTOS runs above are correctness runs.
 
+## Eight-hour runs
+
+The continuous campaigns and the meaning of `delivered` and `rejected` are in [ENDURANCE.md](ENDURANCE.md). The Raspberry Pi wall clock was behind the build host. That discrepancy is recorded there and was not edited out of the saved log. The run length is the monotonic `elapsed_ms` of 28800000.
+
 ## Publication
 
 `./tools/release.sh package` writes `dist/ouroboros-v2.0.0.tar.gz`. The archive is the headers, the CMake package, the license, and the README. It does not contain the tests or GoogleTest. SHA-256:

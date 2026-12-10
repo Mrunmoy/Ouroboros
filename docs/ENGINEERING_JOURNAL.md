@@ -101,6 +101,12 @@ A missing required tool exits 1 and writes `build/limitations/`. Do not turn tha
 - Shared memory has no pointers. `attach` does not reset.
 - Publication stays off unless `OUROBOROS_RELEASE_PUBLISH=1`. The release workflow calls `gh release create` only in that case. Do not set it here.
 
+## Publication
+
+The owner authorised v2.0.0. Production headers match `502123f299241ea32796c9b37fb01fbc5e1731d0` (`git diff 502123f HEAD -- include` is empty). `docs/ENDURANCE.md` records the monotonic eight-hour results, the Pi wall-clock discrepancy, and the difference between FIFO deliveries, history writes, and backpressure rejections. The saved logs were not edited. `v1.0.0` stays at `df296508079fc47de9775cf9f027ac03c9cdbae9`.
+
+`./tools/release.sh trigger` publishes only when `OUROBOROS_RELEASE_PUBLISH=1` and the gate sees a successful CI push of that exact commit on main. It does not move an existing tag.
+
 ## Next command
 
-The four eight-hour campaigns have finished and the remote trees have been removed. Pi path `~/ouroboros-freeze` is gone. hpserver1 path `/mnt/ssd1/litu/ouroboros-freeze` and the `/home/litu/ouroboros-freeze` symlink are gone. HelixDrift and the other disks were left in place. The kept copies are `qualification/evidence/pi3b-502123f/` and `qualification/evidence/hpserver1-502123f/`. Do not start the campaigns again. Do not push, tag, or publish. Do not SSH to `pi2b`.
+Do not start the endurance campaigns again. Do not SSH to `pi2b`. The remote trees have been removed.

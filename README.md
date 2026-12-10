@@ -24,7 +24,7 @@ The public API is C++20, version 2.0.0. The tagged v1.0.0 release and its camelC
 
 There is no MPMC queue and no variable-length record queue. A large payload is a fixed-size descriptor referring to memory the caller owns.
 
-The buffering, reservation, and ownership rules Aether should rely on are in [docs/CONTRACTS.md](docs/CONTRACTS.md). Host, sanitizer, emulator, and RTOS-port results are in [docs/QUALIFICATION.md](docs/QUALIFICATION.md). Throughput and footprint are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+The buffering, reservation, and ownership rules Aether should rely on are in [docs/CONTRACTS.md](docs/CONTRACTS.md). Host, sanitizer, emulator, and RTOS-port results are in [docs/QUALIFICATION.md](docs/QUALIFICATION.md). The four eight-hour runs, and the difference between a FIFO delivery, a history write, and a backpressure rejection, are in [docs/ENDURANCE.md](docs/ENDURANCE.md). Throughput and footprint are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ## Ownership
 
