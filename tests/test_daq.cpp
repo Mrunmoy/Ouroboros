@@ -59,8 +59,7 @@ struct daq_result
 };
 
 template <std::uint32_t Capacity>
-daq_result run_daq(std::chrono::milliseconds producer_time,
-                   std::chrono::milliseconds stall,
+daq_result run_daq(std::chrono::milliseconds producer_time, std::chrono::milliseconds stall,
                    int stall_count)
 {
     using ring_type = ouroboros::spsc_inline<record, Capacity>;
@@ -117,7 +116,8 @@ daq_result run_daq(std::chrono::milliseconds producer_time,
     std::uint32_t previous = 0;
     bool have_previous = false;
     typename ring_type::read_reservation reservation;
-    auto drain_ready = [&] {
+    auto drain_ready = [&]
+    {
         while (ring->readable_count() != 0 || reservation.active())
         {
             if (!reservation.active())
@@ -195,8 +195,8 @@ daq_result run_daq(std::chrono::milliseconds producer_time,
 
 TEST(DaqAcceptance, SufficientCapacityIsLossless)
 {
-    const daq_result result = run_daq<32768>(std::chrono::milliseconds(8000),
-                                             std::chrono::milliseconds(2500), 2);
+    const daq_result result =
+        run_daq<32768>(std::chrono::milliseconds(8000), std::chrono::milliseconds(2500), 2);
     EXPECT_EQ(result.unexpected, 0u);
     EXPECT_TRUE(result.ordered);
     EXPECT_EQ(result.rejected, 0u);

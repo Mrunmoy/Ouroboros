@@ -1,8 +1,8 @@
 # Engineering journal
 
-Read this before editing. Update it before stopping. Do not push, tag, or publish.
+Read this before editing. Update it before stopping. Do not push, tag, or publish. Do not modify Aether or any other repository.
 
-Last updated: 2026-12-10 after the v2 host, sanitizer, package, ARM, and QEMU runs.
+Last updated: 2026-12-10. This commit is the v2.0.0 feature freeze. Correctness qualification has passed. The public API does not grow after this commit unless a freeze-blocking defect shows up.
 
 ## Current commits
 
@@ -16,62 +16,69 @@ Published history and the tag `v1.0.0` (`df296508079fc47de9775cf9f027ac03c9cdbae
 | `7ab380a` | build: add canonical scripts, examples, and host qualification |
 | `23e5154` | feat(api)!: replace the legacy rings with the C++20 v2 surface |
 | `667429e` | build: run a QEMU Cortex-M smoke and document v2 |
+| `ebadbaf` | docs: record the v2 checkpoint and the remaining commands |
+| this commit | feature freeze: regression coverage, RTOS ports, and the contracts |
 
-Working tree at `667429e` should be clean apart from this journal line. Do not start endurance on top of uncommitted header edits.
+Proposed release is **v2.0.0**. The v1 camelCase headers in `inc/` are gone. Do not restore them. Do not move `v1.0.0`.
 
-Proposed release is **v2.0.0**. The v1 camelCase headers in `inc/` were removed because Aether will be redesigned and no longer needs them. Do not restore them. Do not move `v1.0.0`.
+`docs/CONTRACTS.md` is the buffering, reservation, and ownership contract for Aether. `docs/QUALIFICATION.md` is the evidence index. `docs/PERFORMANCE.md` holds the host numbers, including the result that zero-copy is slower than copy for an 8-byte element.
 
 ## What passed
 
-- `./tools/build.sh debug` — 53/53, including two 2.5 s DAQ stalls at 160 KiB/s (8.00 s each case). Lossless at 32768 records. Explicit full at 4096. `accepted + rejected == attempted`.
-- `./tools/build.sh sanitizers` — ASan+UBSan, 28/28. The shared-memory fork test passed under ASan.
-- `./tools/build.sh consume` — installed package, `consume_package ok 131072` (`k_packed` for 2.0.0).
-- `./tools/build.sh arm` — Nix GCC ARM Embedded 12.3.1, not a PATH lookup. Objects for Cortex-M0, M4, M7, and R5. `check_no_alloc.py` passed on the M4 instantiation object. Text sizes of the compact size harness: M0 380, M4/M7/R5 384. These are object sizes, not a whole-firmware budget.
-- `./tools/build.sh emulate` — `qemu-system-arm` 8.2.7 from the Nix store, machine `netduinoplus2`, semihosting exit after a compact SPSC push/pop. This is not DMA or peripheral qualification.
-- Footprint command output is in the README table. Re-run `build/host-debug/qualification/ouroboros_footprint` to reproduce it.
+- `./tools/build.sh debug` — 64/64. That is 39 qualification tests plus 25 host examples. The 11 new cases are in `tests/test_regression.cpp`.
+- `./tools/build.sh sanitizers` — ASan+UBSan, 39/39. Examples are off in that preset. The earlier 28 was the pre-regression qualification suite, not a silent loss of the examples.
+- `./tools/build.sh tsan` — 39/39. GCC 11 TSan aborts on this kernel's ASLR unless the process is started with `setarch -R`. `tools/tsan_launcher.sh` is `CMAKE_CROSSCOMPILING_EMULATOR` when TSan is on. No history race was reported.
+- `./tools/build.sh clang` — Clang 14, 64/64. This machine's Clang does not see GCC 11's C++ headers or `libstdc++` unless `tools/build.sh` adds them. The script does that when `/usr/include/c++/<gcc major>/atomic` exists.
+- `./tools/build.sh fuzz` — `fuzz_spsc`, `fuzz_mpsc`, and `fuzz_spmc`, about 15 seconds each, exit 0. Not an exhaustive campaign.
+- `./tools/build.sh arm` — M0 text 380, M4/M7/R5 text 384, A9 text 656. A53 freestanding object compiled. `check_no_alloc.py` passed on the M4 object.
+- `./tools/build.sh arm64` — `qemu-aarch64` ran the freestanding smoke to exit 0. No AArch64 glibc sysroot is installed, so the binary supplies `_start` and `memcpy`. Not a bare-metal board.
+- `./tools/build.sh emulate` — QEMU `netduinoplus2` smoke, exit 0. Not DMA.
+- `./tools/run_freertos.sh` — POSIX port, kernel `c47de1b5fa835d94dca33d393ff0cd9a24fa4945`, 100 ordered integers, exit 0. The kernel is fetched into `build/external` and is not committed.
+- `./tools/run_threadx.sh` — Linux port compiled into `build/threadx` from `/home/mrumoy/sandbox/embedded/rtos/threadx`. Exit 0. That tree was not modified.
+- `examples/zephyr_native` — `ZEPHYR_BASE=/home/mrumoy/ncs/v3.2.4/zephyr`, board `native_sim/native/64`. Printed `ouroboros zephyr ok 100` and `posix_exit(0)`. The producer shares priority 0 with main because `k_yield` does not run a lower-priority thread.
+- `./tools/build.sh benchmark` — numbers are in `docs/PERFORMANCE.md`. Boost.Lockfree is absent. FreeRTOS stream buffers and Zephyr queues were not timed; they are scheduler waits, not the same workload.
+- `./tools/build.sh format` passes. `inc/` is no longer on the format search path.
 
-## Toolchains that exist off PATH
+The host examples `freertos_queue`, `threadx_queue`, and `zephyr_queue` remain irq-mask stand-ins. The three commands above are the runtime tests.
 
-- ARM: `/nix/store/dz5r86ziyyqxasvqsf7fzd6ah0qmj095-gcc-arm-embedded-12.3.rel1/bin/arm-none-eabi-g++`
-- Also present: gcc-arm-embedded 15.3 at `/nix/store/8im8fi1g72flhxjqarv43ykdcdjcl5sw-gcc-arm-embedded-15.3.rel1/bin/arm-none-eabi-g++`
-- QEMU: `/nix/store/b3y5973cmdf67x82053m46ly2g04d69r-qemu-8.2.7/bin/qemu-system-arm` and `qemu-aarch64`
-- AArch64 compiler: `/nix/store/9i3g254ixs9pbcr3c2n5ld3rdbjrvjii-aarch64-unknown-linux-gnu-gcc-wrapper-13.3.0/bin/aarch64-unknown-linux-gnu-g++`
-- `west` is `/home/mrumoy/.local/bin/west`
-- Zephyr tree: `/home/mrumoy/ncs/v3.2.4/zephyr`
-- ThreadX tree: `/home/mrumoy/sandbox/embedded/rtos/threadx`
-- FreeRTOS tree: `/home/mrumoy/sandbox/embedded/stm32f407-threadx/targets/freertos`
+## Test-count accounting
 
-`tools/build.sh` searches these Nix paths. A missing required tool must exit non-zero and write `build/limitations/`. Do not turn that back into a successful skip.
+244 was the C++17 typed suite plus examples. After the legacy headers were removed, debug was 53 (28 qualification + 25 examples) and the sanitizer preset was 28 because it does not build examples. The unique behaviours that drop removed are back in `tests/test_regression.cpp`. Debug is now 64. Sanitizer and TSan are 39. Detail is in `docs/QUALIFICATION.md`.
 
-## Not done
+## Endurance
 
-1. Clang host preset and TSan. Command: `./tools/build.sh clang` then `./tools/build.sh tsan`. The history test starts a writer thread; TSan may report the unsynchronized history cursors. If it does, that is a real finding: history is one writer and one snapshot, not a concurrent algorithm. Do not silence it. Either keep the test single-threaded or add a real synchronization protocol and document it.
-2. Fuzz execution. Targets are `test/fuzz/Fuzz*.cpp` on the v2 types. Build with `-DOUROBOROS_BUILD_FUZZ=ON` and Clang, as `pages.yml` does. They have not been run.
-3. `./tools/build.sh arm64` compiles an object and does not execute it. Run it and record that execution is still missing unless qemu-aarch64 user-mode is wired to a linked binary.
-4. Real FreeRTOS, ThreadX, and Zephyr runtime. The examples of those names are host critical-section stand-ins. Zephyr native_sim is the practical next runtime: `ZEPHYR_BASE=/home/mrumoy/ncs/v3.2.4/zephyr` and `west`. Do not modify Chronos, Mnemosyne, Hephaestus, or the RTOS trees.
-5. Eight-hour endurance. Binary: `build/host-debug/qualification/ouroboros_endurance` or a Release build from the freeze commit. Do not start it while these are running:
-   - Clio: pid 1622501 `/home/mrumoy/sandbox/cpp/clio-soak-c911e61aaa36 --workload mixed-endurance --seconds 28800`
-   - Atlas fuse test pid 329819 was also present
-   Command, once the machine is free, from a Release binary pinned to the freeze commit:
+Do not start the four eight-hour campaigns by hand, and do not run them while Clio, Atlas, or Aeolus is busy. After this commit the tree must be clean. Then:
 
 ```bash
-OUROBOROS_SOAK_SECONDS=28800 ./tools/build.sh soak
+nohup ./tools/endurance_when_idle.sh > qualification/evidence/launcher.log 2>&1 &
 ```
 
-   That launches spsc (with overload), mpsc, spmc, and history sequentially in one process each, same ring for the whole mode. For parallel campaigns, run four processes with separate `--output` files under `qualification/evidence/<utc>/` and `nice`/`chrt -i`. Record `git rev-parse HEAD`, `sha256sum` of the binary, elapsed time, delivered, rejected, unexpected, integrity, ordering. Expected full/contention rejects are not successful deliveries. A 30 s soak is not endurance evidence.
-6. `./tools/build.sh benchmark` against Boost, FreeRTOS stream buffers, or Zephyr has not been run. The Google Benchmark target is `bench/perf/RingBufferBench.cpp` (copy versus zero-copy, MPSC, SPMC). `pages.yml` is updated to compile the ARM size file as C++20 from `include/`. It has not been executed on GitHub.
-7. `.clang-tidy` exists and has not been run. `clang-tidy` may be absent from PATH.
-8. Feature freeze for endurance is not declared until clang, TSan, and the fuzz build have been seen.
+The script writes `qualification/evidence/launcher.pid`, waits until those workloads are gone and the one-minute load is under half the CPU count, refuses a dirty tree, builds `build/endurance-freeze/qualification/ouroboros_endurance` in Release, and runs spsc (`--overload`), mpsc, spmc, and history for 28800 seconds at `nice -n 19`. Evidence lands in `qualification/evidence/<utc>/` with the revision, the binary sha256, and the four logs. `qualification/evidence/` and `dist/` are gitignored. A 30 second soak is not this campaign.
+
+Expected `k_full` and `k_contention` rejects are not successful deliveries. `unexpected` must stay 0.
+
+## Toolchains off PATH
+
+- ARM GCC 12.3.1: `/nix/store/dz5r86ziyyqxasvqsf7fzd6ah0qmj095-gcc-arm-embedded-12.3.rel1/bin/arm-none-eabi-g++`
+- ARM GCC 15.3: `/nix/store/8im8fi1g72flhxjqarv43ykdcdjcl5sw-gcc-arm-embedded-15.3.rel1/bin/arm-none-eabi-g++`
+- QEMU 8.2.7: `/nix/store/b3y5973cmdf67x82053m46ly2g04d69r-qemu-8.2.7/bin/qemu-system-arm` and `qemu-aarch64`
+- AArch64 g++: `/nix/store/9i3g254ixs9pbcr3c2n5ld3rdbjrvjii-aarch64-unknown-linux-gnu-gcc-wrapper-13.3.0/bin/aarch64-unknown-linux-gnu-g++`
+- `west`: `/home/mrumoy/.local/bin/west`
+- Zephyr: `/home/mrumoy/ncs/v3.2.4/zephyr`
+- ThreadX: `/home/mrumoy/sandbox/embedded/rtos/threadx`
+- FreeRTOS POSIX kernel, pinned, under `build/external/FreeRTOS-Kernel` after `./tools/run_freertos.sh`
+
+A missing required tool exits 1 and writes `build/limitations/`. Do not turn that back into a successful skip.
 
 ## Contracts that must stay
 
 - No heap, exceptions, or RTTI on the core path. No MPMC, variable-length records, priority queues, or blocking waits.
 - SPSC: one write reservation and one read reservation. External ownership is not rewound by `cancel`.
-- MPSC/SPMC are not lock-free and not wait-free.
-- `irq_mask` is not multicore synchronization.
-- Shared memory has no pointers. `attach` does not reset. Linux memfd success is not a universal IPC claim.
-- Publication stays off unless `OUROBOROS_RELEASE_PUBLISH=1` after owner approval. The release workflow's final step calls `gh release create` only in that case.
+- MPSC and SPMC are not lock-free and not wait-free.
+- `irq_mask` is not multicore synchronisation.
+- Shared memory has no pointers. `attach` does not reset.
+- Publication stays off unless `OUROBOROS_RELEASE_PUBLISH=1`. The release workflow calls `gh release create` only in that case. Do not set it here.
 
 ## Next command
 
-Run `./tools/build.sh clang`, then `./tools/build.sh tsan`. Do not start the eight-hour soak while the Clio endurance process is alive.
+Start `tools/endurance_when_idle.sh` under `nohup` once `git status` is clean. Do not push, tag, or publish. If the launcher is already running, read `qualification/evidence/launcher.pid` and do not start a second one.

@@ -34,6 +34,9 @@ endif()
 if(OUROBOROS_ENABLE_TSAN)
     add_compile_options(-fsanitize=thread -fno-omit-frame-pointer -g)
     add_link_options(-fsanitize=thread)
+    # GCC's TSan aborts on a high-entropy mapping before main. Discovery and
+    # ctest both execute through this launcher so the binary is actually run.
+    set(CMAKE_CROSSCOMPILING_EMULATOR "${CMAKE_CURRENT_SOURCE_DIR}/tools/tsan_launcher.sh")
 endif()
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)

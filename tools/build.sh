@@ -25,7 +25,8 @@ Commands:
   examples        Build and run host examples
   emulate         Run a QEMU image when qemu-system-arm and a toolchain exist
   consume         Install the package and build examples/consume_package
-  benchmark       Build the footprint report and legacy benchmarks when present
+  benchmark       Footprint report and host throughput benchmarks
+  fuzz            Bounded Clang libFuzzer run of the three rings
   soak            Continuous campaign. Default 30s smoke. Eight-hour evidence needs
                   OUROBOROS_SOAK_SECONDS=28800
   validate        debug, sanitizers, examples, consume, and a short soak
@@ -34,9 +35,8 @@ Commands:
   clean           Remove build/ and dist/
   help            Show this message
 
-Cross and emulator commands record a limitation and exit 0 when the toolchain
-is absent, because those tools are not part of the library. They do not claim
-that the target was executed.
+A required stage that cannot compile or execute exits 1 and writes
+build/limitations/. A skipped execution is not a pass.
 EOF
 }
 
@@ -68,7 +68,7 @@ run_preset() {
 }
 
 source_dirs() {
-    echo include tests examples qualification tools inc example
+    echo include tests examples qualification tools
 }
 
 cmd_format() {
@@ -78,7 +78,7 @@ cmd_format() {
         exit 1
     fi
     # shellcheck disable=SC2046
-    clang-format --dry-run --Werror $(find include tests examples qualification tools inc -type f \( -name '*.hpp' -o -name '*.cpp' -o -name '*.h' \) ! -path '*/vendor/*')
+    clang-format --dry-run --Werror $(find include tests examples qualification tools -type f \( -name '*.hpp' -o -name '*.cpp' -o -name '*.h' \) ! -path '*/vendor/*')
     if grep -RIn --exclude-dir=vendor -E '#include.*\.\.' include tests examples qualification 2>/dev/null; then
         echo "Error: relative include detected." >&2
         exit 1
@@ -92,7 +92,7 @@ cmd_format() {
 
 cmd_format_fix() {
     # shellcheck disable=SC2046
-    clang-format -i $(find include tests examples qualification tools inc example -type f \( -name '*.hpp' -o -name '*.cpp' -o -name '*.h' \) ! -path '*/vendor/*')
+    clang-format -i $(find include tests examples qualification tools -type f \( -name '*.hpp' -o -name '*.cpp' -o -name '*.h' \) ! -path '*/vendor/*')
 }
 
 find_tool() {
@@ -163,10 +163,29 @@ cmd_arm() {
         -mcpu=cortex-m4 -mthumb -c tools/instantiate.cpp -Iinclude \
         -o build/arm/instantiate-m4.o
     python3 tools/check_no_alloc.py --nm "$(arm_nm "${cxx}")" build/arm/instantiate-m4.o
+    "${cxx}" -std=c++20 -fno-exceptions -fno-rtti -ffreestanding -Os \
+        -mcpu=cortex-a9 -marm -c bench/size/RingBufferSizeARM.cpp -Iinclude \
+        -o build/arm/cortex-a9.o
+    "${cxx%/*}/arm-none-eabi-size" build/arm/cortex-a9.o | tee build/arm/cortex-a9.size
+    local a64
+    if a64="$(aarch64_cxx)"; then
+        "${a64}" -std=c++20 -Os -fno-exceptions -fno-rtti -ffreestanding -mcpu=cortex-a53 \
+            -c bench/size/RingBufferSizeARM.cpp -Iinclude -o build/arm/cortex-a53.o
+        echo "[build] Cortex-A53 freestanding object compiled. Execution is the AArch64 smoke."
+    else
+        echo "Error: Cortex-A53 compile is incomplete." >&2
+        return 1
+    fi
+}
+
+qemu_aarch64() {
+    find_tool qemu-aarch64 \
+        "${OUROBOROS_QEMU_AARCH64:-}" \
+        /nix/store/b3y5973cmdf67x82053m46ly2g04d69r-qemu-8.2.7/bin/qemu-aarch64
 }
 
 cmd_arm64() {
-    local compiler
+    local compiler qemu
     if ! compiler="$(aarch64_cxx)"; then
         echo "Error: no AArch64 C++ compiler was found on PATH or in the known Nix store." >&2
         echo "AArch64 qualification is incomplete." >&2
@@ -174,11 +193,21 @@ cmd_arm64() {
         echo "incomplete: aarch64 compiler missing" > build/limitations/arm64.txt
         return 1
     fi
-    mkdir -p build/arm64
-    "${compiler}" -std=c++20 -fno-exceptions -fno-rtti -c tools/instantiate.cpp -Iinclude \
-        -o build/arm64/instantiate.o
-    echo "[build] AArch64 object compiled with ${compiler}."
-    echo "[build] The object was not executed. User-mode execution needs a linked hosted binary and qemu-aarch64."
+    mkdir -p build/arm64 build/limitations
+    echo "=== [build] AArch64 user-mode smoke (${compiler}) ==="
+    if ! "${compiler}" -std=c++20 -O2 -fno-exceptions -fno-rtti -ffreestanding -nostdlib \
+        tools/aarch64_smoke.cpp -Iinclude -o build/arm64/smoke; then
+        echo "Error: AArch64 smoke did not link." >&2
+        echo "incomplete: linked AArch64 binary was not produced" > build/limitations/arm64.txt
+        return 1
+    fi
+    if ! qemu="$(qemu_aarch64)"; then
+        echo "Error: qemu-aarch64 was not found. The binary was not executed." >&2
+        echo "incomplete: qemu-aarch64 missing" > build/limitations/arm64.txt
+        return 1
+    fi
+    "${qemu}" build/arm64/smoke
+    echo "[build] AArch64 user-mode smoke exited 0. This is not a bare-metal board run."
 }
 
 cmd_emulate() {
@@ -227,14 +256,48 @@ cmd_consume() {
     ./build/consume/consume_ouroboros
 }
 
+cmd_fuzz() {
+    local compiler
+    if ! compiler="$(command -v clang++)"; then
+        echo "Error: fuzzing requires clang++." >&2
+        mkdir -p build/limitations
+        echo "incomplete: clang++ missing" > build/limitations/fuzz.txt
+        return 1
+    fi
+    local stdlib_dir header_dir triple_dir flags=""
+    stdlib_dir="$(dirname "$(g++ -print-file-name=libstdc++.so)")"
+    header_dir="/usr/include/c++/$(g++ -dumpversion | cut -d. -f1)"
+    triple_dir="/usr/include/x86_64-linux-gnu/c++/$(g++ -dumpversion | cut -d. -f1)"
+    if [[ -f "${stdlib_dir}/libstdc++.so" ]]; then
+        export LIBRARY_PATH="${stdlib_dir}${LIBRARY_PATH:+:${LIBRARY_PATH}}"
+    fi
+    if [[ -f "${header_dir}/atomic" && -d "${triple_dir}" ]]; then
+        flags="-isystem ${header_dir} -isystem ${triple_dir}"
+    fi
+    cmake -S . -B build/fuzz -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER="${compiler}" \
+        -DCMAKE_CXX_STANDARD=20 -DOUROBOROS_BUILD_FUZZ=ON -DOUROBOROS_BUILD_EXAMPLES=OFF \
+        -DCMAKE_CXX_FLAGS="${flags}"
+    cmake --build build/fuzz -j"$(jobs)" --target fuzz_spsc fuzz_mpsc fuzz_spmc
+    local target
+    for target in fuzz_spsc fuzz_mpsc fuzz_spmc; do
+        timeout 20 "build/fuzz/test/fuzz/${target}" -max_total_time=15 -timeout=2
+    done
+    echo "[build] Fuzz targets completed a bounded run. This is not an exhaustive campaign."
+}
+
 cmd_benchmark() {
     cmake -S . -B build/bench-host -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=20 \
         -DOUROBOROS_BUILD_QUALIFICATION=ON -DOUROBOROS_BUILD_BENCHMARKS=ON
-    cmake --build build/bench-host -j"$(jobs)" --target ouroboros_footprint
+    cmake --build build/bench-host -j"$(jobs)" --target ouroboros_footprint ouroboros_bench \
+        ouroboros_size
     ./build/bench-host/qualification/ouroboros_footprint | tee build/bench-host/footprint.txt
-    if [[ -x build/bench-host/bench/ouroboros_bench ]]; then
-        ./build/bench-host/bench/ouroboros_bench --benchmark_min_time=0.05s || true
+    size build/bench-host/bench/ouroboros_size | tee build/bench-host/code_size.txt
+    if [[ ! -x build/bench-host/bench/ouroboros_bench ]]; then
+        echo "Error: ouroboros_bench was not built." >&2
+        return 1
     fi
+    ./build/bench-host/bench/ouroboros_bench --benchmark_min_time=0.05s \
+        --benchmark_out=build/bench-host/results.json --benchmark_out_format=json
 }
 
 cmd_soak() {
@@ -290,13 +353,32 @@ case "${cmd}" in
     release) run_preset host-release ;;
     sanitizers) run_preset host-sanitizers ;;
     tsan) run_preset host-tsan ;;
-    clang) run_preset host-clang ;;
+    clang)
+        stdlib_dir="$(dirname "$(g++ -print-file-name=libstdc++.so)")"
+        gcc_major="$(g++ -dumpversion | cut -d. -f1)"
+        header_dir="/usr/include/c++/${gcc_major}"
+        triple_dir="/usr/include/x86_64-linux-gnu/c++/${gcc_major}"
+        extra_cxx=()
+        if [[ -f "${stdlib_dir}/libstdc++.so" ]]; then
+            export LIBRARY_PATH="${stdlib_dir}${LIBRARY_PATH:+:${LIBRARY_PATH}}"
+        fi
+        if [[ -f "${header_dir}/atomic" && -d "${triple_dir}" ]]; then
+            extra_cxx+=("-isystem" "${header_dir}" "-isystem" "${triple_dir}")
+        fi
+        if ((${#extra_cxx[@]} > 0)); then
+            rm -rf build/host-clang
+            CXXFLAGS="${extra_cxx[*]}${CXXFLAGS:+ ${CXXFLAGS}}" run_preset host-clang
+        else
+            run_preset host-clang
+        fi
+        ;;
     arm) cmd_arm ;;
     arm64) cmd_arm64 ;;
     examples) cmd_examples ;;
     emulate) cmd_emulate ;;
     consume) cmd_consume ;;
     benchmark) cmd_benchmark ;;
+    fuzz) cmd_fuzz ;;
     soak) cmd_soak ;;
     validate) cmd_validate ;;
     format) cmd_format ;;

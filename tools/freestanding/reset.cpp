@@ -55,4 +55,3 @@ extern "C" void reset()
     }
     semihost_exit(0);
 }
-

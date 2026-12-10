@@ -5,6 +5,7 @@ find_package(Threads REQUIRED)
 
 set(OUROBOROS_QUALIFICATION_SOURCES
     test_qualification.cpp
+    test_regression.cpp
     test_daq.cpp
 )
 if(UNIX)

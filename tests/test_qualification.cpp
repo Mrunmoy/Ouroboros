@@ -335,16 +335,19 @@ TEST(History, PinnedSamplesStayStableWhileWriterIsBlocked)
     ouroboros::circular_history<int, 4>::snapshot snapshot;
     ASSERT_EQ(history.pin(&snapshot), ouroboros::status::k_ok);
     const int owned = snapshot.spans().first.data[0];
-    std::thread writer([&history] {
-        for (int value = 10; value < 20; ++value)
+    std::thread writer(
+        [&history]
         {
-            const ouroboros::status result = history.write(value);
-            if (result != ouroboros::status::k_ok && result != ouroboros::status::k_device_owned)
+            for (int value = 10; value < 20; ++value)
             {
-                FAIL();
+                const ouroboros::status result = history.write(value);
+                if (result != ouroboros::status::k_ok &&
+                    result != ouroboros::status::k_device_owned)
+                {
+                    FAIL();
+                }
             }
-        }
-    });
+        });
     writer.join();
     EXPECT_EQ(snapshot.spans().first.data[0], owned);
     EXPECT_EQ(history.write(30), ouroboros::status::k_device_owned);

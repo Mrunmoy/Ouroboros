@@ -2,6 +2,8 @@
 build/
 cmake-build-*/
 out/
+dist/
+qualification/evidence/
 
 # Compiled objects
 *.o
