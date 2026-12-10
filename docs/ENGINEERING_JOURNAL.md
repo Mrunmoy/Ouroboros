@@ -2,7 +2,7 @@
 
 Read this before editing. Update it before stopping. Do not push, tag, or publish. Do not modify Aether or any other repository.
 
-Last updated: 2026-12-10. This commit is the v2.0.0 feature freeze. Correctness qualification has passed. The public API does not grow after this commit unless a freeze-blocking defect shows up.
+Last updated: 2026-12-10. The v2.0.0 feature freeze remains `502123f`. The public API does not grow unless a freeze-blocking defect shows up. Do not push, tag, or publish.
 
 ## Current commits
 
@@ -57,6 +57,18 @@ The script writes `qualification/evidence/launcher.pid`, waits until those workl
 
 Expected `k_full` and `k_contention` rejects are not successful deliveries. `unexpected` must stay 0.
 
+The desktop launcher is pid 3133352 (`qualification/evidence/launcher.pid`). It is still waiting. Clio, the Atlas fuse test, and the Aeolus endurance processes are running on this machine. Do not start a second desktop launcher.
+
+## Pi 3B+ native campaign
+
+SSH host `pi3b` (`pi3b-plus-01.local`) is the Raspberry Pi 3 Model B Plus Rev 1.4. Do not SSH to `pi2b`. That board is the Atlas Pi 2B.
+
+Checked 2026-12-10: model string matches, load 0.00, no mnemosyne, soak, cmake, or endurance process. The graphical session is the normal desktop, not a qualification job. The Pi wall clock read `2026-11-21T23:31:12Z` while the build host read `2026-12-10T03:55:43Z`. The clock was not changed. Campaign length uses `steady_clock`.
+
+Frozen tree `502123f299241ea32796c9b37fb01fbc5e1731d0` is at `~/ouroboros-freeze/502123f299241ea32796c9b37fb01fbc5e1731d0` on the Pi. `qualification/endurance.cpp` SHA-256 matches the host: `8428b0eec6b2a34c03cdd9314bd77ccd83b426a6b79550a7e12aa0a6c6fff3f4`. Native binary SHA-256 `09a6c85d5543b1cccf9d743f65be6689e770db6293f86251f7b662f2bb8d56f7`, ELF AArch64, g++ 14.2.0 `-O2 -mcpu=native`. A 3 second smoke delivered 14913242 records with `unexpected=0`.
+
+The eight-hour run is SPSC with `--overload`, pid 6482, wrapper pid 6480, `nice -n 19`. One campaign, not four: the board has 1 GiB. The other three modes stay on the desktop launcher. Evidence on the Pi is `evidence/` under that tree. A desktop copy lands in `qualification/evidence/pi3b-502123f/` while the run is in progress and again when `evidence/exit_code` appears. The final eight-hour summary is not available until that file exists.
+
 ## Toolchains off PATH
 
 - ARM GCC 12.3.1: `/nix/store/dz5r86ziyyqxasvqsf7fzd6ah0qmj095-gcc-arm-embedded-12.3.rel1/bin/arm-none-eabi-g++`
@@ -81,4 +93,4 @@ A missing required tool exits 1 and writes `build/limitations/`. Do not turn tha
 
 ## Next command
 
-Start `tools/endurance_when_idle.sh` under `nohup` once `git status` is clean. Do not push, tag, or publish. If the launcher is already running, read `qualification/evidence/launcher.pid` and do not start a second one.
+Leave both launchers alone. Read `qualification/evidence/launcher.pid` and the Pi `evidence/campaign.pid` before starting anything else. Do not push, tag, or publish. Do not SSH to `pi2b`.
