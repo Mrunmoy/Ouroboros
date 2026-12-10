@@ -67,7 +67,7 @@ Checked 2026-12-10: model string matches, load 0.00, no mnemosyne, soak, cmake, 
 
 Frozen tree `502123f299241ea32796c9b37fb01fbc5e1731d0` is at `~/ouroboros-freeze/502123f299241ea32796c9b37fb01fbc5e1731d0` on the Pi. `qualification/endurance.cpp` SHA-256 matches the host: `8428b0eec6b2a34c03cdd9314bd77ccd83b426a6b79550a7e12aa0a6c6fff3f4`. Native binary SHA-256 `09a6c85d5543b1cccf9d743f65be6689e770db6293f86251f7b662f2bb8d56f7`, ELF AArch64, g++ 14.2.0 `-O2 -mcpu=native`. A 3 second smoke delivered 14913242 records with `unexpected=0`.
 
-The eight-hour run is SPSC with `--overload`, pid 6482, wrapper pid 6480, `nice -n 19`. It was left running. A sidecar appends load, memory, and RSS to `evidence/pi-resources.log` every 60 seconds. The in-process `rss_kb` field is 0; use the sidecar for memory. Evidence copies to `qualification/evidence/pi3b-502123f/` until `evidence/exit_code` exists.
+The eight-hour SPSC run with `--overload` finished. Exit 0. `elapsed_ms=28800000`. Delivered 69476281866, rejected 69015954161, unexpected 0, integrity 0, ordering 0. The Pi wall clock at the end read `2026-11-22T07:31:12Z`; the duration is from `steady_clock`. Evidence is in `qualification/evidence/pi3b-502123f/`. The in-process `rss_kb` field stayed 0; the sidecar log has RSS.
 
 ## hpserver1
 
@@ -75,7 +75,9 @@ SSH host `hpserver1` (`hpserver1.localdomain`, user `litu`) answered. Ubuntu 6.8
 
 The same revision `502123f` was built natively with g++ 13.3.0 `-O2 -march=native`. Source SHA-256 matches the Pi and the host. Binary SHA-256 `56f5bd0f8c61ac1dc18f173250d7638cea2f7b26779b0606be3172847f0e34b8`, ELF x86-64. Two-second smokes: MPSC delivered 23595471 rejected 812858; SPMC delivered 25231565 rejected 21684; history delivered 28825032. All three had `unexpected=0`.
 
-Eight-hour processes, `nice -n 19`: MPSC pid 336150, SPMC pid 336144, history pid 336151. They share the two cores. `evidence/resources.log` records load, memory, and per-process RSS every 60 seconds. Campaign logs record integrity counters on the same interval. Copies land in `qualification/evidence/hpserver1-502123f/` until each mode has an exit file. The eight-hour terminal results are not available until then.
+The tree was first created on the Samsung SSD (`/dev/sdb1`, mounted at `/home`). That was the wrong disk. hpserver1 has three drives: SanDisk SSD PLUS (`sda`, the OS root), Samsung SSD 850 (`sdb`, `/home`), and Kingston SA400 (`sdc`, `/mnt/ssd1`). After the processes had exited, the tree was moved to `/mnt/ssd1/litu/ouroboros-freeze`. `/home/litu/ouroboros-freeze` is now a symlink to that path. The binary checksum is unchanged. fstab and other mounts were not edited.
+
+All three finished at `2026-12-10T11:58:25Z` with exit 0 and `unexpected=0`. MPSC delivered 24125417724 and rejected 96497970. SPMC delivered 22024951123 and rejected 23171714. History delivered 387644618508 with 90 sample-counter wraps. Copies are in `qualification/evidence/hpserver1-502123f/`.
 
 ## Toolchains off PATH
 
@@ -101,4 +103,4 @@ A missing required tool exits 1 and writes `build/limitations/`. Do not turn tha
 
 ## Next command
 
-Do not start `tools/endurance_when_idle.sh`. The four campaigns are already running. Read `qualification/evidence/campaigns-distributed` before touching them. Do not push, tag, or publish. Do not SSH to `pi2b`.
+The four eight-hour campaigns have finished. Do not start them again. Do not push, tag, or publish. Do not SSH to `pi2b`. On hpserver1 the artifacts live on `/mnt/ssd1`, not under `/home`.
