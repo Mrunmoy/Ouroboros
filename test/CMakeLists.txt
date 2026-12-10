@@ -21,6 +21,7 @@ add_executable(ringbuffer_tests
     ConcurrentTest.cpp
     MpscRingBufferTest.cpp
     SpmcRingBufferTest.cpp
+    CapacityOneDefectTest.cpp
 )
 target_link_libraries(ringbuffer_tests PRIVATE ouroboros GTest::gtest_main Threads::Threads)
 

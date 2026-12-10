@@ -393,9 +393,9 @@ TEST(CacheLineSize, ControlBlockAlignment)
 TEST(Version, ConstexprsAccessible)
 {
     EXPECT_EQ(ouroboros::spsc::Version::major, 1);
-    EXPECT_EQ(ouroboros::spsc::Version::minor, 0);
+    EXPECT_EQ(ouroboros::spsc::Version::minor, 1);
     EXPECT_EQ(ouroboros::spsc::Version::patch, 0);
-    EXPECT_EQ(ouroboros::spsc::Version::packed, 0x010000u);
+    EXPECT_EQ(ouroboros::spsc::Version::packed, 0x010100u);
 }
 
 // ---------------------------------------------------------------------------
