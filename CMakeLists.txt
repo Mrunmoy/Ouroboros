@@ -63,12 +63,13 @@ endif()
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
-install(TARGETS ouroboros EXPORT ouroborosTargets)
-install(DIRECTORY include/ouroboros DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(TARGETS ouroboros EXPORT ouroborosTargets COMPONENT ouroboros)
+install(DIRECTORY include/ouroboros DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} COMPONENT ouroboros)
 install(EXPORT ouroborosTargets
     FILE ouroborosTargets.cmake
     NAMESPACE ouroboros::
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ouroboros
+    COMPONENT ouroboros
 )
 configure_package_config_file(
     ${CMAKE_CURRENT_SOURCE_DIR}/cmake/ouroborosConfig.cmake.in
@@ -84,5 +85,6 @@ install(FILES
     ${CMAKE_CURRENT_BINARY_DIR}/ouroborosConfig.cmake
     ${CMAKE_CURRENT_BINARY_DIR}/ouroborosConfigVersion.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ouroboros
+    COMPONENT ouroboros
 )
-install(FILES LICENSE README.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/ouroboros)
+install(FILES LICENSE README.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/ouroboros COMPONENT ouroboros)

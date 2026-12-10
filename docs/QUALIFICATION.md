@@ -80,4 +80,10 @@ Host throughput and footprint are in `docs/PERFORMANCE.md`. Boost.Lockfree is no
 
 ## Publication
 
-`./tools/release.sh package` writes a local archive. `.github/workflows/release.yml` calls `gh release create` only when the repository variable `OUROBOROS_RELEASE_PUBLISH` is `1`. That variable is not set. Nothing in this qualification pushes, tags, or publishes.
+`./tools/release.sh package` writes `dist/ouroboros-v2.0.0.tar.gz`. The archive is the headers, the CMake package, the license, and the README. It does not contain the tests or GoogleTest. SHA-256:
+
+`4b43dc897aa0f7fda5755c95b95d8315f9faf6d8cb352f0a24d76801e6afcd5b`
+
+`examples/consume_package` against that install printed `consume_package ok 131072`.
+
+`.github/workflows/release.yml` calls `gh release create` only when the repository variable `OUROBOROS_RELEASE_PUBLISH` is `1`. That variable is not set. Nothing in this qualification pushes, tags, or publishes.

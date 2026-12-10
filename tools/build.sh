@@ -249,7 +249,7 @@ cmd_consume() {
     cmake -S . -B build/consume-stage -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=20 \
         -DOUROBOROS_BUILD_EXAMPLES=OFF
     cmake --build build/consume-stage -j"$(jobs)"
-    cmake --install build/consume-stage --prefix "${prefix}"
+    cmake --install build/consume-stage --prefix "${prefix}" --component ouroboros
     cmake -S examples/consume_package -B build/consume -DCMAKE_PREFIX_PATH="${prefix}" \
         -DCMAKE_CXX_STANDARD=20
     cmake --build build/consume -j"$(jobs)"
