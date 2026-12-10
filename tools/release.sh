@@ -45,7 +45,8 @@ cmd_package() {
     cmake -S . -B build/package -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=20 \
         -DOUROBOROS_BUILD_EXAMPLES=OFF
     cmake --install build/package --prefix "${prefix}" --component ouroboros
-    tar -C "${prefix}" -czf "dist/ouroboros-${tag}.tar.gz" .
+    tar --sort=name --mtime='UTC 2026-12-10 00:00:00' --owner=0 --group=0 \
+        -C "${prefix}" -cf - . | gzip -n > "dist/ouroboros-${tag}.tar.gz"
     sha256sum "dist/ouroboros-${tag}.tar.gz" | tee "dist/ouroboros-${tag}.tar.gz.sha256"
     echo "[release] Local archive only. Nothing was tagged or published."
 }

@@ -82,7 +82,7 @@ Host throughput and footprint are in `docs/PERFORMANCE.md`. Boost.Lockfree is no
 
 `./tools/release.sh package` writes `dist/ouroboros-v2.0.0.tar.gz`. The archive is the headers, the CMake package, the license, and the README. It does not contain the tests or GoogleTest. SHA-256:
 
-`4b43dc897aa0f7fda5755c95b95d8315f9faf6d8cb352f0a24d76801e6afcd5b`
+`d2e3fa3de57c0417a89a4a3354048e9df741514a43a37b1ea1db3d86c06c02fc`
 
 `examples/consume_package` against that install printed `consume_package ok 131072`.
 
