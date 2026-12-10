@@ -15,8 +15,9 @@ Published history and the tag `v1.0.0` (`df296508079fc47de9775cf9f027ac03c9cdbae
 | `23fcd50` | feat(api): add C++20 zero-copy queues and circular history |
 | `7ab380a` | build: add canonical scripts, examples, and host qualification |
 | `23e5154` | feat(api)!: replace the legacy rings with the C++20 v2 surface |
+| `667429e` | build: run a QEMU Cortex-M smoke and document v2 |
 
-Uncommitted work after `23e5154` is the QEMU smoke fix, README, banner, clang-tidy, and the release workflow's real `gh release create` step. Commit that before ending the session.
+Working tree at `667429e` should be clean apart from this journal line. Do not start endurance on top of uncommitted header edits.
 
 Proposed release is **v2.0.0**. The v1 camelCase headers in `inc/` were removed because Aether will be redesigned and no longer needs them. Do not restore them. Do not move `v1.0.0`.
 
@@ -73,4 +74,4 @@ OUROBOROS_SOAK_SECONDS=28800 ./tools/build.sh soak
 
 ## Next command
 
-Commit the README, banner, QEMU smoke, and this journal. Then run `./tools/build.sh clang`. Do not start the eight-hour soak while the Clio endurance process is alive.
+Run `./tools/build.sh clang`, then `./tools/build.sh tsan`. Do not start the eight-hour soak while the Clio endurance process is alive.
