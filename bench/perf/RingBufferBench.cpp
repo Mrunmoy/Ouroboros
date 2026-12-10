@@ -1,442 +1,92 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
+
+#include "ouroboros/mpsc_queue.hpp"
+#include "ouroboros/spmc_queue.hpp"
+#include "ouroboros/spsc_queue.hpp"
+
 #include <benchmark/benchmark.h>
 
-#include <atomic>
 #include <cstdint>
-
-#include "spsc/RingBuffer.h"
-#include "mpsc/RingBuffer.h"
-#include "spmc/RingBuffer.h"
 
 namespace
 {
 
-    struct Payload64
+void spsc_copy(benchmark::State& state)
+{
+    ouroboros::spsc_inline<std::uint64_t, 4096> ring;
+    std::uint64_t value = 0;
+    std::uint64_t out = 0;
+    for (auto _ : state)
     {
-        uint8_t m_bytes[64];
-    };
-
-    static void ringbuffer_push_pop_u64(benchmark::State &state)
-    {
-        using namespace ouroboros::spsc;
-
-        RingBuffer<uint64_t, 65536> rb;
-
-        uint64_t value = 0;
-        uint64_t out = 0;
-        uint64_t ok_count = 0;
-
-        for (auto _ : state)
+        if (ring.push(value) == ouroboros::status::k_ok)
         {
             benchmark::DoNotOptimize(value);
-
-            if (rb.push(value))
-            {
-                ok_count++;
-            }
-
-            if (rb.pop(out))
-            {
-                ok_count++;
-            }
-
+        }
+        if (ring.pop(out) == ouroboros::status::k_ok)
+        {
             benchmark::DoNotOptimize(out);
-            benchmark::DoNotOptimize(ok_count);
-            benchmark::ClobberMemory();
-
-            value++;
         }
+        ++value;
     }
+    state.SetItemsProcessed(static_cast<int64_t>(state.iterations()) * 2);
+}
 
-    BENCHMARK(ringbuffer_push_pop_u64);
-
-    // -------------------------
-    // SPSC throughput (u64)
-    // -------------------------
-
-    template <uint32_t Capacity>
-    static void ringbuffer_spsc_throughput_u64_impl(benchmark::State &state)
+void spsc_zero_copy(benchmark::State& state)
+{
+    ouroboros::spsc_inline<std::uint64_t, 4096> ring;
+    std::uint64_t value = 0;
+    for (auto _ : state)
     {
-        using namespace ouroboros::spsc;
-
-        static RingBuffer<uint64_t, Capacity> rb;
-
-        static std::atomic<int> arrived{0};
-        static std::atomic<int> generation{0};
-        static std::atomic<bool> stop{false};
-
-        const int tid = state.thread_index();
-        const int my_gen = generation.load(std::memory_order_acquire);
-
-        if (tid == 0)
+        ouroboros::spsc_inline<std::uint64_t, 4096>::write_reservation writer;
+        if (ring.reserve_write(1, &writer) == ouroboros::status::k_ok)
         {
-            rb.reset();
-            stop.store(false, std::memory_order_release);
+            writer.spans().first.data[0] = value;
+            benchmark::DoNotOptimize(writer.commit(1));
         }
-
-        if (arrived.fetch_add(1, std::memory_order_acq_rel) == 1)
+        ouroboros::spsc_inline<std::uint64_t, 4096>::read_reservation reader;
+        if (ring.reserve_read(1, &reader) == ouroboros::status::k_ok)
         {
-            arrived.store(0, std::memory_order_release);
-            generation.fetch_add(1, std::memory_order_release);
+            benchmark::DoNotOptimize(reader.spans().first.data[0]);
+            benchmark::DoNotOptimize(reader.release(1));
         }
-        else
-        {
-            while (generation.load(std::memory_order_acquire) == my_gen)
-            {
-            }
-        }
-
-        uint64_t local_count = 0;
-
-        if (tid == 0)
-        {
-            uint64_t v = 0;
-
-            while (state.KeepRunning())
-            {
-                if (rb.push(v))
-                {
-                    v++;
-                    local_count++;
-                }
-            }
-
-            stop.store(true, std::memory_order_release);
-        }
-        else
-        {
-            uint64_t out = 0;
-
-            while (state.KeepRunning())
-            {
-                if (rb.pop(out))
-                {
-                    benchmark::DoNotOptimize(out);
-                    local_count++;
-                }
-            }
-
-            while (!stop.load(std::memory_order_acquire) || !rb.isEmpty())
-            {
-                if (rb.pop(out))
-                {
-                    benchmark::DoNotOptimize(out);
-                    local_count++;
-                }
-            }
-        }
-
-        state.SetItemsProcessed(static_cast<int64_t>(local_count));
+        ++value;
     }
+    state.SetItemsProcessed(static_cast<int64_t>(state.iterations()) * 2);
+}
 
-    static void ringbuffer_spsc_throughput_u64(benchmark::State &state)
+void mpsc_copy(benchmark::State& state)
+{
+    ouroboros::mpsc_inline<std::uint64_t, 4096> ring;
+    std::uint64_t value = 0;
+    std::uint64_t out = 0;
+    for (auto _ : state)
     {
-        const int cap = static_cast<int>(state.range(0));
-
-        if (cap == 1024)
-        {
-            ringbuffer_spsc_throughput_u64_impl<1024>(state);
-            return;
-        }
-
-        if (cap == 4096)
-        {
-            ringbuffer_spsc_throughput_u64_impl<4096>(state);
-            return;
-        }
-
-        ringbuffer_spsc_throughput_u64_impl<65536>(state);
+        benchmark::DoNotOptimize(ring.push(value));
+        benchmark::DoNotOptimize(ring.pop(out));
+        ++value;
     }
+    state.SetItemsProcessed(static_cast<int64_t>(state.iterations()) * 2);
+}
 
-    BENCHMARK(ringbuffer_spsc_throughput_u64)->Threads(2)->Arg(1024)->Arg(4096)->Arg(65536);
-
-    // -------------------------
-    // SPSC throughput (Payload64) - report bytes/sec
-    // -------------------------
-
-    template <uint32_t Capacity>
-    static void ringbuffer_spsc_throughput_payload64_impl(benchmark::State &state)
+void spmc_copy(benchmark::State& state)
+{
+    ouroboros::spmc_inline<std::uint64_t, 4096> ring;
+    std::uint64_t value = 0;
+    std::uint64_t out = 0;
+    for (auto _ : state)
     {
-        using namespace ouroboros::spsc;
-
-        static RingBuffer<Payload64, Capacity> rb;
-
-        static std::atomic<int> arrived{0};
-        static std::atomic<int> generation{0};
-        static std::atomic<bool> stop{false};
-
-        const int tid = state.thread_index();
-        const int my_gen = generation.load(std::memory_order_acquire);
-
-        if (tid == 0)
-        {
-            rb.reset();
-            stop.store(false, std::memory_order_release);
-        }
-
-        if (arrived.fetch_add(1, std::memory_order_acq_rel) == 1)
-        {
-            arrived.store(0, std::memory_order_release);
-            generation.fetch_add(1, std::memory_order_release);
-        }
-        else
-        {
-            while (generation.load(std::memory_order_acquire) == my_gen)
-            {
-            }
-        }
-
-        uint64_t local_count = 0;
-
-        if (tid == 0)
-        {
-            Payload64 v{};
-            uint64_t seq = 0;
-
-            while (state.KeepRunning())
-            {
-                v.m_bytes[0] = static_cast<uint8_t>(seq);
-
-                if (rb.push(v))
-                {
-                    seq++;
-                    local_count++;
-                }
-            }
-
-            stop.store(true, std::memory_order_release);
-        }
-        else
-        {
-            Payload64 out{};
-
-            while (state.KeepRunning())
-            {
-                if (rb.pop(out))
-                {
-                    benchmark::DoNotOptimize(out);
-                    local_count++;
-                }
-            }
-
-            while (!stop.load(std::memory_order_acquire) || !rb.isEmpty())
-            {
-                if (rb.pop(out))
-                {
-                    benchmark::DoNotOptimize(out);
-                    local_count++;
-                }
-            }
-        }
-
-        state.SetItemsProcessed(static_cast<int64_t>(local_count));
-        state.SetBytesProcessed(static_cast<int64_t>(local_count * sizeof(Payload64)));
+        benchmark::DoNotOptimize(ring.push(value));
+        benchmark::DoNotOptimize(ring.pop(out));
+        ++value;
     }
-
-    static void ringbuffer_spsc_throughput_payload64(benchmark::State &state)
-    {
-        const int cap = static_cast<int>(state.range(0));
-
-        if (cap == 1024)
-        {
-            ringbuffer_spsc_throughput_payload64_impl<1024>(state);
-            return;
-        }
-
-        if (cap == 4096)
-        {
-            ringbuffer_spsc_throughput_payload64_impl<4096>(state);
-            return;
-        }
-
-        ringbuffer_spsc_throughput_payload64_impl<65536>(state);
-    }
-
-    BENCHMARK(ringbuffer_spsc_throughput_payload64)->Threads(2)->Arg(1024)->Arg(4096)->Arg(65536);
-
-    // ─────────────────────────────────────────────────────────────────
-    // MPSC throughput (u64) — N producers, 1 consumer
-    // ─────────────────────────────────────────────────────────────────
-
-    template <uint32_t Capacity>
-    static void ringbuffer_mpsc_throughput_u64_impl(benchmark::State &state)
-    {
-        using namespace ouroboros::mpsc;
-
-        static RingBuffer<uint64_t, Capacity> rb;
-
-        static std::atomic<int> arrived{0};
-        static std::atomic<int> generation{0};
-        static std::atomic<bool> stop{false};
-
-        const int tid = state.thread_index();
-        const int nthreads = state.threads();
-        const int my_gen = generation.load(std::memory_order_acquire);
-
-        if (tid == 0)
-        {
-            rb.reset();
-            stop.store(false, std::memory_order_release);
-        }
-
-        if (arrived.fetch_add(1, std::memory_order_acq_rel) == nthreads - 1)
-        {
-            arrived.store(0, std::memory_order_release);
-            generation.fetch_add(1, std::memory_order_release);
-        }
-        else
-        {
-            while (generation.load(std::memory_order_acquire) == my_gen)
-            {
-            }
-        }
-
-        uint64_t local_count = 0;
-
-        // tid 0 = consumer, rest = producers
-        if (tid == 0)
-        {
-            uint64_t out = 0;
-
-            while (state.KeepRunning())
-            {
-                if (rb.pop(out))
-                {
-                    benchmark::DoNotOptimize(out);
-                    local_count++;
-                }
-            }
-
-            stop.store(true, std::memory_order_release);
-
-            while (!rb.isEmpty())
-            {
-                if (rb.pop(out))
-                {
-                    benchmark::DoNotOptimize(out);
-                    local_count++;
-                }
-            }
-        }
-        else
-        {
-            uint64_t v = static_cast<uint64_t>(tid) << 32;
-
-            while (state.KeepRunning())
-            {
-                if (rb.push(v))
-                {
-                    v++;
-                    local_count++;
-                }
-            }
-        }
-
-        state.SetItemsProcessed(static_cast<int64_t>(local_count));
-    }
-
-    static void ringbuffer_mpsc_throughput_u64(benchmark::State &state)
-    {
-        const int cap = static_cast<int>(state.range(0));
-        if (cap == 1024) { ringbuffer_mpsc_throughput_u64_impl<1024>(state); return; }
-        if (cap == 4096) { ringbuffer_mpsc_throughput_u64_impl<4096>(state); return; }
-        ringbuffer_mpsc_throughput_u64_impl<65536>(state);
-    }
-
-    // 3 threads = 2 producers + 1 consumer; 5 threads = 4+1
-    BENCHMARK(ringbuffer_mpsc_throughput_u64)->Threads(3)->Arg(1024)->Arg(4096)->Arg(65536);
-    BENCHMARK(ringbuffer_mpsc_throughput_u64)->Threads(5)->Arg(4096);
-
-    // ─────────────────────────────────────────────────────────────────
-    // SPMC throughput (u64) — 1 producer, N consumers
-    // ─────────────────────────────────────────────────────────────────
-
-    template <uint32_t Capacity>
-    static void ringbuffer_spmc_throughput_u64_impl(benchmark::State &state)
-    {
-        using namespace ouroboros::spmc;
-
-        static RingBuffer<uint64_t, Capacity> rb;
-
-        static std::atomic<int> arrived{0};
-        static std::atomic<int> generation{0};
-        static std::atomic<bool> stop{false};
-
-        const int tid = state.thread_index();
-        const int nthreads = state.threads();
-        const int my_gen = generation.load(std::memory_order_acquire);
-
-        if (tid == 0)
-        {
-            rb.reset();
-            stop.store(false, std::memory_order_release);
-        }
-
-        if (arrived.fetch_add(1, std::memory_order_acq_rel) == nthreads - 1)
-        {
-            arrived.store(0, std::memory_order_release);
-            generation.fetch_add(1, std::memory_order_release);
-        }
-        else
-        {
-            while (generation.load(std::memory_order_acquire) == my_gen)
-            {
-            }
-        }
-
-        uint64_t local_count = 0;
-
-        // tid 0 = producer, rest = consumers
-        if (tid == 0)
-        {
-            uint64_t v = 0;
-
-            while (state.KeepRunning())
-            {
-                if (rb.push(v))
-                {
-                    v++;
-                    local_count++;
-                }
-            }
-
-            stop.store(true, std::memory_order_release);
-        }
-        else
-        {
-            uint64_t out = 0;
-
-            while (state.KeepRunning())
-            {
-                if (rb.pop(out))
-                {
-                    benchmark::DoNotOptimize(out);
-                    local_count++;
-                }
-            }
-
-            while (!stop.load(std::memory_order_acquire) || !rb.isEmpty())
-            {
-                if (rb.pop(out))
-                {
-                    benchmark::DoNotOptimize(out);
-                    local_count++;
-                }
-            }
-        }
-
-        state.SetItemsProcessed(static_cast<int64_t>(local_count));
-    }
-
-    static void ringbuffer_spmc_throughput_u64(benchmark::State &state)
-    {
-        const int cap = static_cast<int>(state.range(0));
-        if (cap == 1024) { ringbuffer_spmc_throughput_u64_impl<1024>(state); return; }
-        if (cap == 4096) { ringbuffer_spmc_throughput_u64_impl<4096>(state); return; }
-        ringbuffer_spmc_throughput_u64_impl<65536>(state);
-    }
-
-    // 3 threads = 1 producer + 2 consumers; 5 threads = 1+4
-    BENCHMARK(ringbuffer_spmc_throughput_u64)->Threads(3)->Arg(1024)->Arg(4096)->Arg(65536);
-    BENCHMARK(ringbuffer_spmc_throughput_u64)->Threads(5)->Arg(4096);
+    state.SetItemsProcessed(static_cast<int64_t>(state.iterations()) * 2);
+}
 
 } // namespace
+
+BENCHMARK(spsc_copy);
+BENCHMARK(spsc_zero_copy);
+BENCHMARK(mpsc_copy);
+BENCHMARK(spmc_copy);
+BENCHMARK_MAIN();

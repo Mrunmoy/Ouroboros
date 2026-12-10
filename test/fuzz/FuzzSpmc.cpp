@@ -1,71 +1,48 @@
-#include <spmc/RingBuffer.h>
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
+
+#include "ouroboros/spmc_queue.hpp"
 
 #include <cstddef>
 #include <cstdint>
 
-// ── Helpers ─────────────────────────────────────────────────────────
+static constexpr std::uint32_t k_capacity = 64;
+using ring_type = ouroboros::spmc_inline<std::uint8_t, k_capacity>;
 
-static constexpr uint32_t kCapacity = 64;
-using Ring = ouroboros::spmc::RingBuffer<uint8_t, kCapacity>;
+static ring_type g_ring;
 
-static Ring g_ring;
-
-static void checkInvariants(const Ring &rb) {
-    uint32_t r = rb.readAvailable();
-    uint32_t w = rb.writeAvailable();
-    if (r + w != kCapacity) __builtin_trap();
-    if (rb.isEmpty() != (r == 0)) __builtin_trap();
-    if (rb.isFull() != (w == 0)) __builtin_trap();
-}
-
-// ── Fuzz entry point ────────────────────────────────────────────────
-
-extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-    g_ring.reset();
-
-    size_t i = 0;
-    while (i < size) {
-        uint8_t op = data[i++];
-        switch (op & 0x07) {
-
-        case 0: { // push
-            if (i >= size) break;
-            uint8_t val = data[i++];
-            (void)g_ring.push(val);
-            break;
-        }
-
-        case 1: { // pop
-            uint8_t val;
-            (void)g_ring.pop(val);
-            break;
-        }
-
-        case 2: { // reset
-            g_ring.reset();
-            break;
-        }
-
-        case 3: { // readAvailable / writeAvailable queries
-            (void)g_ring.readAvailable();
-            (void)g_ring.writeAvailable();
-            break;
-        }
-
-        case 4: { // isEmpty / isFull queries
-            (void)g_ring.isEmpty();
-            (void)g_ring.isFull();
-            break;
-        }
-
-        default: { // push with op byte as value
-            (void)g_ring.push(op);
-            break;
-        }
-        }
-
-        checkInvariants(g_ring);
+extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size)
+{
+    if (g_ring.reset() != ouroboros::status::k_ok)
+    {
+        __builtin_trap();
     }
-
+    std::size_t index = 0;
+    while (index < size)
+    {
+        const std::uint8_t op = data[index++];
+        if ((op & 1u) == 0)
+        {
+            const ouroboros::status result = g_ring.push(op);
+            if (result != ouroboros::status::k_ok && result != ouroboros::status::k_full)
+            {
+                __builtin_trap();
+            }
+        }
+        else
+        {
+            std::uint8_t value = 0;
+            const ouroboros::status result = g_ring.pop(value);
+            if (result != ouroboros::status::k_ok && result != ouroboros::status::k_empty &&
+                result != ouroboros::status::k_contention)
+            {
+                __builtin_trap();
+            }
+        }
+        if (g_ring.readable_count() > k_capacity)
+        {
+            __builtin_trap();
+        }
+    }
     return 0;
 }

@@ -92,33 +92,33 @@ jobs:
 
       - name: Compile for Cortex-M4
         run: |
-          arm-none-eabi-g++ -std=c++17 -Os \
+          arm-none-eabi-g++ -std=c++20 -Os \
             -mcpu=cortex-m4 -mthumb -ffreestanding \
             -fno-exceptions -fno-rtti \
             -ffunction-sections -fdata-sections \
-            -I inc -c bench/size/RingBufferSizeARM.cpp -o arm_m4.o
+            -I include -c bench/size/RingBufferSizeARM.cpp -o arm_m4.o
           arm-none-eabi-size arm_m4.o > arm_cortex_m4.txt
           arm-none-eabi-size -A arm_m4.o >> arm_cortex_m4.txt
           cat arm_cortex_m4.txt
 
       - name: Compile for Cortex-A53
         run: |
-          aarch64-linux-gnu-g++ -std=c++17 -Os \
+          aarch64-linux-gnu-g++ -std=c++20 -Os \
             -mcpu=cortex-a53 -ffreestanding \
             -fno-exceptions -fno-rtti \
             -ffunction-sections -fdata-sections \
-            -I inc -c bench/size/RingBufferSizeARM.cpp -o arm_a53.o
+            -I include -c bench/size/RingBufferSizeARM.cpp -o arm_a53.o
           aarch64-linux-gnu-size arm_a53.o > arm_cortex_a53.txt
           aarch64-linux-gnu-size -A arm_a53.o >> arm_cortex_a53.txt
           cat arm_cortex_a53.txt
 
       - name: Compile for Cortex-R5
         run: |
-          arm-none-eabi-g++ -std=c++17 -Os \
+          arm-none-eabi-g++ -std=c++20 -Os \
             -mcpu=cortex-r5 -mthumb -ffreestanding \
             -fno-exceptions -fno-rtti \
             -ffunction-sections -fdata-sections \
-            -I inc -c bench/size/RingBufferSizeARM.cpp -o arm_r5.o
+            -I include -c bench/size/RingBufferSizeARM.cpp -o arm_r5.o
           arm-none-eabi-size arm_r5.o > arm_cortex_r5.txt
           arm-none-eabi-size -A arm_r5.o >> arm_cortex_r5.txt
           cat arm_cortex_r5.txt

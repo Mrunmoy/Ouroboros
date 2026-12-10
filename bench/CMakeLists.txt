@@ -12,7 +12,7 @@ target_link_libraries(ouroboros_size
         ouroboros
 )
 
-target_compile_features(ouroboros_size PRIVATE cxx_std_17)
+target_compile_features(ouroboros_size PRIVATE cxx_std_20)
 
 # Use size-optimized build flags for realistic footprint measurement
 if(MSVC)
@@ -70,7 +70,7 @@ target_link_libraries(ouroboros_bench
         benchmark_main
 )
 
-target_compile_features(ouroboros_bench PRIVATE cxx_std_17)
+target_compile_features(ouroboros_bench PRIVATE cxx_std_20)
 
 if(NOT MSVC)
     target_compile_options(ouroboros_bench PRIVATE -O3)

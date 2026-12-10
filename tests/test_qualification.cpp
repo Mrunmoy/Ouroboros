@@ -6,6 +6,7 @@
 #include "ouroboros/mpsc_queue.hpp"
 #include "ouroboros/spmc_queue.hpp"
 #include "ouroboros/spsc_queue.hpp"
+#include "ouroboros/version.hpp"
 
 #include <gtest/gtest.h>
 
@@ -275,6 +276,87 @@ TEST(MpscQueue, PreemptedProducerHidesLaterPublication)
     producer.join();
     ASSERT_EQ(ring.pop(early), ouroboros::status::k_ok);
     EXPECT_EQ(early, 1);
+}
+
+struct hold_hook
+{
+    static std::atomic<int> gate;
+    static bool allow_attempt()
+    {
+        return true;
+    }
+    static void after_claim()
+    {
+        int expected = 0;
+        if (!gate.compare_exchange_strong(expected, 2, std::memory_order_acq_rel))
+        {
+            return;
+        }
+        while (gate.load(std::memory_order_acquire) == 2)
+        {
+            std::this_thread::yield();
+        }
+    }
+    static void before_publish() {}
+};
+
+std::atomic<int> hold_hook::gate{0};
+
+TEST(SpmcQueue, PreemptedConsumerDoesNotDuplicateTheSlot)
+{
+    ouroboros::spmc_inline<int, 8, ouroboros::atomic_concurrent, ouroboros::isolated_layout,
+                           hold_hook>
+        ring;
+    ASSERT_EQ(ring.push(1), ouroboros::status::k_ok);
+    ASSERT_EQ(ring.push(2), ouroboros::status::k_ok);
+    hold_hook::gate.store(0);
+    int first = 0;
+    std::thread consumer([&ring, &first] { ASSERT_EQ(ring.pop(first), ouroboros::status::k_ok); });
+    while (hold_hook::gate.load(std::memory_order_acquire) != 2)
+    {
+        std::this_thread::yield();
+    }
+    int second = 0;
+    ASSERT_EQ(ring.pop(second), ouroboros::status::k_ok);
+    EXPECT_EQ(second, 2);
+    hold_hook::gate.store(1);
+    consumer.join();
+    EXPECT_EQ(first, 1);
+    EXPECT_EQ(ring.pop(second), ouroboros::status::k_empty);
+}
+
+TEST(History, PinnedSamplesStayStableWhileWriterIsBlocked)
+{
+    ouroboros::circular_history<int, 4> history;
+    for (int value = 1; value <= 4; ++value)
+    {
+        ASSERT_EQ(history.write(value), ouroboros::status::k_ok);
+    }
+    ouroboros::circular_history<int, 4>::snapshot snapshot;
+    ASSERT_EQ(history.pin(&snapshot), ouroboros::status::k_ok);
+    const int owned = snapshot.spans().first.data[0];
+    std::thread writer([&history] {
+        for (int value = 10; value < 20; ++value)
+        {
+            const ouroboros::status result = history.write(value);
+            if (result != ouroboros::status::k_ok && result != ouroboros::status::k_device_owned)
+            {
+                FAIL();
+            }
+        }
+    });
+    writer.join();
+    EXPECT_EQ(snapshot.spans().first.data[0], owned);
+    EXPECT_EQ(history.write(30), ouroboros::status::k_device_owned);
+    ASSERT_EQ(snapshot.release(), ouroboros::status::k_ok);
+}
+
+TEST(Version, ReportsTwoZeroZero)
+{
+    EXPECT_EQ(ouroboros::version::k_major, 2);
+    EXPECT_EQ(ouroboros::version::k_minor, 0);
+    EXPECT_EQ(ouroboros::version::k_patch, 0);
+    EXPECT_EQ(ouroboros::version::k_packed, 0x020000u);
 }
 
 TEST(SpmcQueue, CapacityOneDoesNotOverwriteOrSpin)

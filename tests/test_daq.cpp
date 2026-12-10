@@ -52,13 +52,16 @@ struct daq_result
     std::uint64_t accepted{0};
     std::uint64_t rejected{0};
     std::uint64_t consumed{0};
+    std::uint64_t attempted{0};
     std::uint64_t unexpected{0};
     std::uint32_t last_sequence{0};
     bool ordered{true};
 };
 
 template <std::uint32_t Capacity>
-daq_result run_daq(std::chrono::milliseconds producer_time, std::chrono::milliseconds stall)
+daq_result run_daq(std::chrono::milliseconds producer_time,
+                   std::chrono::milliseconds stall,
+                   int stall_count)
 {
     using ring_type = ouroboros::spsc_inline<record, Capacity>;
     auto ring = std::make_unique<ring_type>();
@@ -105,64 +108,77 @@ daq_result run_daq(std::chrono::milliseconds producer_time, std::chrono::millise
                     }
                 }
                 ++sequence;
+                ++result.attempted;
                 next += k_interval;
             }
             producer_done.store(true, std::memory_order_release);
         });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    std::this_thread::sleep_for(stall);
-
     std::uint32_t previous = 0;
     bool have_previous = false;
     typename ring_type::read_reservation reservation;
+    auto drain_ready = [&] {
+        while (ring->readable_count() != 0 || reservation.active())
+        {
+            if (!reservation.active())
+            {
+                const ouroboros::status claimed =
+                    ring->reserve_read_contiguous_partial(32, &reservation);
+                if (claimed == ouroboros::status::k_empty)
+                {
+                    break;
+                }
+                if (claimed != ouroboros::status::k_ok)
+                {
+                    ++unexpected;
+                    return;
+                }
+            }
+            const auto spans = reservation.spans();
+            const record* parts[2] = {spans.first.data, spans.second.data};
+            const std::uint32_t counts[2] = {spans.first.count, spans.second.count};
+            for (int part = 0; part < 2; ++part)
+            {
+                for (std::uint32_t index = 0; index < counts[part]; ++index)
+                {
+                    const record& item = parts[part][index];
+                    if (!valid(item))
+                    {
+                        ++unexpected;
+                        result.ordered = false;
+                    }
+                    if (have_previous && item.sequence <= previous)
+                    {
+                        result.ordered = false;
+                        ++unexpected;
+                    }
+                    previous = item.sequence;
+                    have_previous = true;
+                    ++result.consumed;
+                }
+            }
+            result.last_sequence = previous;
+            if (reservation.release(reservation.count()) != ouroboros::status::k_ok)
+            {
+                ++unexpected;
+                return;
+            }
+        }
+    };
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    for (int stall_index = 0; stall_index < stall_count; ++stall_index)
+    {
+        std::this_thread::sleep_for(stall);
+        drain_ready();
+    }
     while (!producer_done.load(std::memory_order_acquire) || ring->readable_count() != 0 ||
            reservation.active())
     {
-        if (!reservation.active())
+        drain_ready();
+        if (!producer_done.load(std::memory_order_acquire) && ring->readable_count() == 0)
         {
-            const ouroboros::status claimed =
-                ring->reserve_read_contiguous_partial(32, &reservation);
-            if (claimed == ouroboros::status::k_empty)
-            {
-                std::this_thread::yield();
-                continue;
-            }
-            if (claimed != ouroboros::status::k_ok)
-            {
-                ++unexpected;
-                break;
-            }
-        }
-        const auto spans = reservation.spans();
-        const record* parts[2] = {spans.first.data, spans.second.data};
-        const std::uint32_t counts[2] = {spans.first.count, spans.second.count};
-        for (int part = 0; part < 2; ++part)
-        {
-            for (std::uint32_t index = 0; index < counts[part]; ++index)
-            {
-                const record& item = parts[part][index];
-                if (!valid(item))
-                {
-                    ++unexpected;
-                    result.ordered = false;
-                }
-                if (have_previous && item.sequence <= previous)
-                {
-                    result.ordered = false;
-                    ++unexpected;
-                }
-                previous = item.sequence;
-                have_previous = true;
-                ++result.consumed;
-            }
-        }
-        result.last_sequence = previous;
-        const std::uint32_t count = reservation.count();
-        if (reservation.release(count) != ouroboros::status::k_ok)
-        {
-            ++unexpected;
-            break;
+            std::this_thread::yield();
         }
     }
 
@@ -179,23 +195,25 @@ daq_result run_daq(std::chrono::milliseconds producer_time, std::chrono::millise
 
 TEST(DaqAcceptance, SufficientCapacityIsLossless)
 {
-    const daq_result result =
-        run_daq<32768>(std::chrono::milliseconds(3100), std::chrono::milliseconds(2500));
+    const daq_result result = run_daq<32768>(std::chrono::milliseconds(8000),
+                                             std::chrono::milliseconds(2500), 2);
     EXPECT_EQ(result.unexpected, 0u);
     EXPECT_TRUE(result.ordered);
     EXPECT_EQ(result.rejected, 0u);
     EXPECT_EQ(result.consumed, result.accepted);
+    EXPECT_EQ(result.accepted + result.rejected, result.attempted);
     EXPECT_GT(result.accepted, 10240u);
 }
 
 TEST(DaqAcceptance, InsufficientCapacityReportsFullAndRecovers)
 {
     const daq_result result =
-        run_daq<4096>(std::chrono::milliseconds(3100), std::chrono::milliseconds(2500));
+        run_daq<4096>(std::chrono::milliseconds(8000), std::chrono::milliseconds(2500), 2);
     EXPECT_EQ(result.unexpected, 0u);
     EXPECT_TRUE(result.ordered);
     EXPECT_GT(result.rejected, 1000u);
     EXPECT_EQ(result.consumed, result.accepted);
+    EXPECT_EQ(result.accepted + result.rejected, result.attempted);
     EXPECT_GT(result.accepted, 4096u);
 }
 

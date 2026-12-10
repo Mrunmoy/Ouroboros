@@ -95,48 +95,115 @@ cmd_format_fix() {
     clang-format -i $(find include tests examples qualification tools inc example -type f \( -name '*.hpp' -o -name '*.cpp' -o -name '*.h' \) ! -path '*/vendor/*')
 }
 
-cmd_arm() {
-    if ! command -v arm-none-eabi-g++ >/dev/null 2>&1; then
-        echo "[build] arm-none-eabi-g++ is not installed. Cross-compilation was not performed."
-        mkdir -p build/limitations
-        echo "arm-none-eabi-g++ missing" > build/limitations/arm.txt
+find_tool() {
+    local name="$1"
+    shift
+    local candidate
+    for candidate in "$@"; do
+        if [[ -n ${candidate} && -x ${candidate} ]]; then
+            echo "${candidate}"
+            return 0
+        fi
+    done
+    if command -v "${name}" >/dev/null 2>&1; then
+        command -v "${name}"
         return 0
     fi
-    echo "=== [build] Cortex-M freestanding instantiation ==="
+    return 1
+}
+
+arm_cxx() {
+    find_tool arm-none-eabi-g++ \
+        "${OUROBOROS_ARM_CXX:-}" \
+        /nix/store/dz5r86ziyyqxasvqsf7fzd6ah0qmj095-gcc-arm-embedded-12.3.rel1/bin/arm-none-eabi-g++ \
+        /nix/store/8im8fi1g72flhxjqarv43ykdcdjcl5sw-gcc-arm-embedded-15.3.rel1/bin/arm-none-eabi-g++
+}
+
+arm_nm() {
+    local cxx="$1"
+    local nm="${cxx%/*}/arm-none-eabi-nm"
+    if [[ -x ${nm} ]]; then
+        echo "${nm}"
+    else
+        echo nm
+    fi
+}
+
+qemu_system_arm() {
+    find_tool qemu-system-arm \
+        "${OUROBOROS_QEMU_SYSTEM_ARM:-}" \
+        /nix/store/b3y5973cmdf67x82053m46ly2g04d69r-qemu-8.2.7/bin/qemu-system-arm
+}
+
+aarch64_cxx() {
+    find_tool aarch64-unknown-linux-gnu-g++ \
+        "${OUROBOROS_AARCH64_CXX:-}" \
+        /nix/store/9i3g254ixs9pbcr3c2n5ld3rdbjrvjii-aarch64-unknown-linux-gnu-gcc-wrapper-13.3.0/bin/aarch64-unknown-linux-gnu-g++
+}
+
+cmd_arm() {
+    local cxx
+    if ! cxx="$(arm_cxx)"; then
+        echo "Error: arm-none-eabi-g++ was not found on PATH or in the known Nix store." >&2
+        echo "ARM cross-compilation is incomplete." >&2
+        mkdir -p build/limitations
+        echo "incomplete: arm-none-eabi-g++ missing" > build/limitations/arm.txt
+        return 1
+    fi
+    echo "=== [build] Cortex-M freestanding instantiation (${cxx}) ==="
     mkdir -p build/arm
-    arm-none-eabi-g++ -std=c++20 -fno-exceptions -fno-rtti -ffreestanding -Os -c \
-        tools/instantiate.cpp -Iinclude -o build/arm/instantiate.o
-    arm-none-eabi-size build/arm/instantiate.o | tee build/arm/size.txt
-    python3 tools/check_no_alloc.py --nm arm-none-eabi-nm build/arm/instantiate.o
+    local cpu
+    for cpu in cortex-m0 cortex-m4 cortex-m7 cortex-r5; do
+        "${cxx}" -std=c++20 -fno-exceptions -fno-rtti -ffreestanding -Os \
+            -mcpu="${cpu}" -mthumb -c bench/size/RingBufferSizeARM.cpp -Iinclude \
+            -o "build/arm/${cpu}.o"
+        "${cxx%/*}/arm-none-eabi-size" "build/arm/${cpu}.o" | tee "build/arm/${cpu}.size"
+    done
+    "${cxx}" -std=c++20 -fno-exceptions -fno-rtti -ffreestanding -Os \
+        -mcpu=cortex-m4 -mthumb -c tools/instantiate.cpp -Iinclude \
+        -o build/arm/instantiate-m4.o
+    python3 tools/check_no_alloc.py --nm "$(arm_nm "${cxx}")" build/arm/instantiate-m4.o
 }
 
 cmd_arm64() {
-    local compiler=""
-    if command -v aarch64-linux-gnu-g++ >/dev/null 2>&1; then
-        compiler=aarch64-linux-gnu-g++
-    elif command -v aarch64-none-elf-g++ >/dev/null 2>&1; then
-        compiler=aarch64-none-elf-g++
-    else
-        echo "[build] No AArch64 cross compiler is installed. Cross-compilation was not performed."
+    local compiler
+    if ! compiler="$(aarch64_cxx)"; then
+        echo "Error: no AArch64 C++ compiler was found on PATH or in the known Nix store." >&2
+        echo "AArch64 qualification is incomplete." >&2
         mkdir -p build/limitations
-        echo "aarch64 compiler missing" > build/limitations/arm64.txt
-        return 0
+        echo "incomplete: aarch64 compiler missing" > build/limitations/arm64.txt
+        return 1
     fi
     mkdir -p build/arm64
     "${compiler}" -std=c++20 -fno-exceptions -fno-rtti -c tools/instantiate.cpp -Iinclude \
         -o build/arm64/instantiate.o
-    echo "[build] AArch64 object compiled with ${compiler}. It was not executed."
+    echo "[build] AArch64 object compiled with ${compiler}."
+    echo "[build] The object was not executed. User-mode execution needs a linked hosted binary and qemu-aarch64."
 }
 
 cmd_emulate() {
-    if ! command -v qemu-system-arm >/dev/null 2>&1 || ! command -v arm-none-eabi-g++ >/dev/null 2>&1; then
-        echo "[build] QEMU system emulation was not executed. qemu-system-arm or the ARM toolchain is absent."
+    local cxx qemu
+    if ! cxx="$(arm_cxx)" || ! qemu="$(qemu_system_arm)"; then
+        echo "Error: QEMU system emulation is incomplete. Compiler or qemu-system-arm was not found." >&2
         mkdir -p build/limitations
-        echo "qemu or arm toolchain missing" > build/limitations/emulate.txt
-        return 0
+        echo "incomplete: qemu-system-arm or arm compiler missing" > build/limitations/emulate.txt
+        return 1
     fi
-    echo "[build] No board image is shipped. Emulation was not claimed."
-    return 0
+    echo "=== [build] QEMU netduino2 smoke (${qemu}) ==="
+    mkdir -p build/emulate
+    "${cxx}" -std=c++20 -fno-exceptions -fno-rtti -ffreestanding -Os -mcpu=cortex-m4 -mthumb \
+        -c tools/instantiate.cpp -Iinclude -o build/emulate/instantiate.o
+    "${cxx}" -std=c++20 -fno-exceptions -fno-rtti -ffreestanding -Os -mcpu=cortex-m4 -mthumb \
+        -c tools/freestanding/reset.cpp -Iinclude -o build/emulate/reset.o
+    "${cxx}" -nostdlib -mcpu=cortex-m4 -mthumb -T tools/freestanding/memory.ld \
+        build/emulate/reset.o build/emulate/instantiate.o -o build/emulate/smoke.elf
+    # Two seconds is enough to show the image reached semihosting exit.
+    if ! timeout 5 "${qemu}" -M netduinoplus2 -nographic -semihosting-config enable=on,target=native \
+        -kernel build/emulate/smoke.elf; then
+        echo "Error: QEMU did not complete the freestanding smoke." >&2
+        return 1
+    fi
+    echo "[build] QEMU freestanding smoke completed. This is not a peripheral or DMA qualification."
 }
 
 cmd_examples() {

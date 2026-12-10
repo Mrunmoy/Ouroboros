@@ -4,7 +4,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(ouroboros
-    VERSION 1.1.0
+    VERSION 2.0.0
     LANGUAGES CXX
     DESCRIPTION "Bounded-memory rings for acquisition, IPC, and embedded transfer"
 )
@@ -20,10 +20,9 @@ add_library(ouroboros INTERFACE)
 add_library(ouroboros::ouroboros ALIAS ouroboros)
 target_include_directories(ouroboros INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/inc>
     $<INSTALL_INTERFACE:include>
 )
-target_compile_features(ouroboros INTERFACE cxx_std_17)
+target_compile_features(ouroboros INTERFACE cxx_std_20)
 
 if(OUROBOROS_ENABLE_SANITIZERS AND OUROBOROS_ENABLE_TSAN)
     message(FATAL_ERROR "ASan/UBSan and TSan cannot be combined")
@@ -43,7 +42,6 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_subdirectory(tests)
 
     if(OUROBOROS_BUILD_EXAMPLES)
-        add_subdirectory(example)
         add_subdirectory(examples)
     endif()
 
@@ -64,7 +62,6 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 install(TARGETS ouroboros EXPORT ouroborosTargets)
 install(DIRECTORY include/ouroboros DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(DIRECTORY inc/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(EXPORT ouroborosTargets
     FILE ouroborosTargets.cmake
     NAMESPACE ouroboros::

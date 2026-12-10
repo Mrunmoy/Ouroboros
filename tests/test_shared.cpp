@@ -158,6 +158,45 @@ TEST(SharedMemory, DistinctMappingsExchangeOneRecord)
     close(fd);
 }
 
+TEST(SharedMemory, SustainedExchangeAcrossTwoAddresses)
+{
+    using view = ouroboros::spsc_view<std::uint32_t>;
+    const std::size_t bytes = view::bytes_required(64);
+    const int fd = memfd_create("ouroboros-sustained", 0);
+    ASSERT_GE(fd, 0);
+    ASSERT_EQ(ftruncate(fd, static_cast<off_t>(bytes)), 0);
+    void* first = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    void* second = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    ASSERT_NE(first, MAP_FAILED);
+    ASSERT_NE(second, MAP_FAILED);
+    ASSERT_NE(first, second);
+    view writer;
+    view reader;
+    ASSERT_EQ(view::init(first, bytes, 64, &writer), ouroboros::status::k_ok);
+    ASSERT_EQ(view::attach(second, bytes, &reader), ouroboros::status::k_ok);
+    constexpr std::uint32_t k_count = 100000;
+    std::uint32_t produced = 0;
+    std::uint32_t consumed = 0;
+    while (consumed < k_count)
+    {
+        if (produced < k_count && writer.push(produced) == ouroboros::status::k_ok)
+        {
+            ++produced;
+        }
+        std::uint32_t value = 0;
+        if (reader.pop(value) == ouroboros::status::k_ok)
+        {
+            ASSERT_EQ(value, consumed);
+            ++consumed;
+        }
+    }
+    EXPECT_EQ(produced, k_count);
+    EXPECT_EQ(consumed, k_count);
+    munmap(first, bytes);
+    munmap(second, bytes);
+    close(fd);
+}
+
 #endif
 
 } // namespace

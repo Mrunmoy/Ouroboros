@@ -1,54 +1,42 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
+
+#include "ouroboros/circular_history.hpp"
+#include "ouroboros/mpsc_queue.hpp"
+#include "ouroboros/spmc_queue.hpp"
+#include "ouroboros/spsc_queue.hpp"
+
 #include <cstdint>
 #include <cstdio>
-
-#include "spsc/RingBuffer.h"
-#include "mpsc/RingBuffer.h"
-#include "spmc/RingBuffer.h"
 
 namespace
 {
 
-    struct Payload64
-    {
-        uint8_t m_bytes[64];
-    };
+struct payload64
+{
+    std::uint8_t m_bytes[64];
+};
 
-    template <typename T>
-    static void print_sizeof(const char *name)
-    {
-        std::printf("%s sizeof=%zu\n", name, sizeof(T));
-    }
+template <typename Queue>
+void print_sizeof(const char* name)
+{
+    std::printf("%s sizeof=%zu\n", name, sizeof(Queue));
+}
 
 } // namespace
 
 int main()
 {
-    // ── SPSC ─────────────────────────────────────────────────────────────
-    {
-        using namespace ouroboros::spsc;
-
-        print_sizeof<RingBuffer<uint8_t, 1024>>("spsc::RingBuffer<uint8_t,1024>");
-        print_sizeof<RingBuffer<uint64_t, 65536>>("spsc::RingBuffer<uint64_t,65536>");
-        print_sizeof<RingBuffer<Payload64, 4096>>("spsc::RingBuffer<Payload64,4096>");
-
-        print_sizeof<ByteRingBuffer<65536>>("spsc::ByteRingBuffer<65536>");
-    }
-
-    // ── MPSC ─────────────────────────────────────────────────────────────
-    {
-        using namespace ouroboros::mpsc;
-
-        print_sizeof<RingBuffer<uint64_t, 1024>>("mpsc::RingBuffer<uint64_t,1024>");
-        print_sizeof<RingBuffer<Payload64, 256>>("mpsc::RingBuffer<Payload64,256>");
-    }
-
-    // ── SPMC ─────────────────────────────────────────────────────────────
-    {
-        using namespace ouroboros::spmc;
-
-        print_sizeof<RingBuffer<uint64_t, 1024>>("spmc::RingBuffer<uint64_t,1024>");
-        print_sizeof<RingBuffer<Payload64, 256>>("spmc::RingBuffer<Payload64,256>");
-    }
-
+    using namespace ouroboros;
+    print_sizeof<spsc_inline<std::uint8_t, 1024, single_context, compact_layout>>(
+        "spsc compact u8/1024");
+    print_sizeof<spsc_inline<std::uint64_t, 1024>>("spsc isolated u64/1024");
+    print_sizeof<spsc_inline<payload64, 256>>("spsc isolated payload64/256");
+    print_sizeof<byte_ring<1024, single_context, compact_layout>>("byte_ring compact 1024");
+    print_sizeof<mpsc_inline<std::uint64_t, 256, single_context, compact_layout>>(
+        "mpsc compact u64/256");
+    print_sizeof<mpsc_inline<payload64, 64>>("mpsc isolated payload64/64");
+    print_sizeof<spmc_inline<std::uint64_t, 256>>("spmc isolated u64/256");
+    print_sizeof<circular_history<std::uint32_t, 256>>("history u32/256");
     return 0;
 }
