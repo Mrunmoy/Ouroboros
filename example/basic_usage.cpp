@@ -3,11 +3,10 @@
 // Demonstrates: push/pop, bulk write/read, peek, skip, reset,
 // and the ByteRingBuffer alias for raw byte streams.
 
-#include <spsc/RingBuffer.h>
-
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <spsc/RingBuffer.h>
 
 // A trivially copyable struct — any such type works with the ring buffer.
 struct SensorReading
@@ -28,8 +27,8 @@ int main()
     (void)intBuf.push(10);
     (void)intBuf.push(20);
     (void)intBuf.push(30);
-    printf("After pushing 3 elements: available=%u, capacity=%u\n",
-           intBuf.readAvailable(), intBuf.capacity());
+    printf("After pushing 3 elements: available=%u, capacity=%u\n", intBuf.readAvailable(),
+           intBuf.capacity());
 
     // Pop them back.
     int val;
@@ -38,8 +37,7 @@ int main()
 
     // Peek without consuming.
     if (intBuf.peek(&val, 1))
-        printf("Peeked: %d (still in buffer, available=%u)\n",
-               val, intBuf.readAvailable());
+        printf("Peeked: %d (still in buffer, available=%u)\n", val, intBuf.readAvailable());
 
     // Skip one element.
     (void)intBuf.skip(1);
@@ -79,8 +77,8 @@ int main()
     SensorReading out;
     while (sensorBuf.pop(out))
     {
-        printf("  sensor=%u  value=%.1f  time=%lu\n",
-               out.sensorId, out.value, (unsigned long)out.timestamp);
+        printf("  sensor=%u  value=%.1f  time=%lu\n", out.sensorId, out.value,
+               (unsigned long)out.timestamp);
     }
 
     // ── 4. Byte ring buffer (IPC-style) ─────────────────────────────
@@ -89,18 +87,18 @@ int main()
     ouroboros::spsc::ByteRingBuffer<256> byteBuf;
 
     // Write a length-prefixed message.
-    const char *msg = "hello from ring buffer!";
+    const char* msg = "hello from ring buffer!";
     uint32_t len = static_cast<uint32_t>(std::strlen(msg));
-    (void)byteBuf.write(reinterpret_cast<const uint8_t *>(&len), sizeof(len));
-    (void)byteBuf.write(reinterpret_cast<const uint8_t *>(msg), len);
+    (void)byteBuf.write(reinterpret_cast<const uint8_t*>(&len), sizeof(len));
+    (void)byteBuf.write(reinterpret_cast<const uint8_t*>(msg), len);
     printf("Wrote %u-byte message\n", len);
 
     // Read it back.
     uint32_t readLen = 0;
-    if (byteBuf.read(reinterpret_cast<uint8_t *>(&readLen), sizeof(readLen)))
+    if (byteBuf.read(reinterpret_cast<uint8_t*>(&readLen), sizeof(readLen)))
     {
         char buf[256] = {};
-        if (byteBuf.read(reinterpret_cast<uint8_t *>(buf), readLen))
+        if (byteBuf.read(reinterpret_cast<uint8_t*>(buf), readLen))
             printf("Read back: \"%s\"\n", buf);
     }
 
@@ -112,8 +110,8 @@ int main()
 
     for (int i = 0; i < 4; ++i)
         (void)smallBuf.push(i);
-    printf("Full:  %s  (writeAvailable=%u)\n",
-           smallBuf.isFull() ? "yes" : "no", smallBuf.writeAvailable());
+    printf("Full:  %s  (writeAvailable=%u)\n", smallBuf.isFull() ? "yes" : "no",
+           smallBuf.writeAvailable());
 
     // Push to a full buffer returns false.
     bool ok = smallBuf.push(999);

@@ -1,4 +1,4 @@
-name: Build
+name: CI
 
 on:
   push:
@@ -26,14 +26,24 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+      - name: Canonical host build
+        run: |
+          if [ "${{ matrix.compiler }}" = "clang" ]; then
+            ./tools/build.sh clang
+          else
+            ./tools/build.sh debug
+          fi
 
-      - name: Build
-        run: cmake --build build -j$(nproc)
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-      - name: Test
-        run: ctest --test-dir build --output-on-failure
+      - name: Format, sanitizers, package consumer, and short soak
+        run: ./tools/build.sh validate
 
   macos-build:
     runs-on: macos-latest

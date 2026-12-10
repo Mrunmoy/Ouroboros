@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+The production-readiness mission is in progress. Read `docs/ENGINEERING_JOURNAL.md` before editing, and update it before ending a session. Routine commands are `./tools/build.sh` and `./tools/release.sh`. Do not push, tag, or publish.
+
 ## What this is
 
 Header-only, lock-free ring buffer library for C++17 with three variants:

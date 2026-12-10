@@ -1,35 +1,88 @@
-cmake_minimum_required(VERSION 3.14)
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
+
+cmake_minimum_required(VERSION 3.16)
 
 project(ouroboros
+    VERSION 1.1.0
     LANGUAGES CXX
-    DESCRIPTION "Lock-free SPSC ring buffer (header-only, cache-friendly)"
+    DESCRIPTION "Bounded-memory rings for acquisition, IPC, and embedded transfer"
 )
 
-# ── Header-only library ─────────────────────────────────────────────
+option(OUROBOROS_BUILD_EXAMPLES "Build examples" OFF)
+option(OUROBOROS_BUILD_BENCHMARKS "Build benchmarks" OFF)
+option(OUROBOROS_BUILD_FUZZ "Build fuzz tests" OFF)
+option(OUROBOROS_BUILD_QUALIFICATION "Build endurance and footprint programs" OFF)
+option(OUROBOROS_ENABLE_SANITIZERS "Enable ASan and UBSan" OFF)
+option(OUROBOROS_ENABLE_TSAN "Enable ThreadSanitizer" OFF)
+
 add_library(ouroboros INTERFACE)
+add_library(ouroboros::ouroboros ALIAS ouroboros)
 target_include_directories(ouroboros INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/inc>
     $<INSTALL_INTERFACE:include>
 )
 target_compile_features(ouroboros INTERFACE cxx_std_17)
 
-# ── Tests and examples (only when building standalone) ───────────────
+if(OUROBOROS_ENABLE_SANITIZERS AND OUROBOROS_ENABLE_TSAN)
+    message(FATAL_ERROR "ASan/UBSan and TSan cannot be combined")
+endif()
+if(OUROBOROS_ENABLE_SANITIZERS)
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+if(OUROBOROS_ENABLE_TSAN)
+    add_compile_options(-fsanitize=thread -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=thread)
+endif()
+
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     enable_testing()
     add_subdirectory(test)
+    add_subdirectory(tests)
 
-    option(OUROBOROS_BUILD_EXAMPLES "Build examples" OFF)
     if(OUROBOROS_BUILD_EXAMPLES)
         add_subdirectory(example)
+        add_subdirectory(examples)
     endif()
 
-    option(OUROBOROS_BUILD_BENCHMARKS "Build benchmarks" OFF)
     if(OUROBOROS_BUILD_BENCHMARKS)
         add_subdirectory(bench)
     endif()
 
-    option(OUROBOROS_BUILD_FUZZ "Build fuzz tests" OFF)
     if(OUROBOROS_BUILD_FUZZ)
         add_subdirectory(test/fuzz)
     endif()
+
+    if(OUROBOROS_BUILD_QUALIFICATION)
+        add_subdirectory(qualification)
+    endif()
 endif()
+
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+install(TARGETS ouroboros EXPORT ouroborosTargets)
+install(DIRECTORY include/ouroboros DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(DIRECTORY inc/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(EXPORT ouroborosTargets
+    FILE ouroborosTargets.cmake
+    NAMESPACE ouroboros::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ouroboros
+)
+configure_package_config_file(
+    ${CMAKE_CURRENT_SOURCE_DIR}/cmake/ouroborosConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/ouroborosConfig.cmake
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ouroboros
+)
+write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/ouroborosConfigVersion.cmake
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion
+)
+install(FILES
+    ${CMAKE_CURRENT_BINARY_DIR}/ouroborosConfig.cmake
+    ${CMAKE_CURRENT_BINARY_DIR}/ouroborosConfigVersion.cmake
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ouroboros
+)
+install(FILES LICENSE README.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/ouroboros)

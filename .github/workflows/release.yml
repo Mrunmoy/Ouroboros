@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
+#
+# Decides whether a commit is eligible for release. Publication stays off
+# unless OUROBOROS_RELEASE_PUBLISH is set to 1 in the repository environment.
+# Jobs use GitHub-hosted runners. Fork pull requests never reach this workflow
+# except through a completed CI run, and this file does not use a private runner.
+
+name: Release
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag, for example v1.1.0"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  check-trigger:
+    name: Verify release trigger
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      should_release: ${{ steps.check.outputs.should_release }}
+      release_sha: ${{ steps.check.outputs.release_sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require CI for this commit
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          OUROBOROS_RELEASE_EVENT: ${{ github.event_name }}
+          OUROBOROS_RELEASE_SHA: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.workflow_run.head_sha }}
+          OUROBOROS_CI_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          OUROBOROS_CI_EVENT: ${{ github.event.workflow_run.event }}
+          OUROBOROS_CI_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          OUROBOROS_CI_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: |
+          set -euo pipefail
+          if [ "${OUROBOROS_RELEASE_EVENT}" = "workflow_dispatch" ]; then
+            gh run list --workflow ci.yml --commit "${OUROBOROS_RELEASE_SHA}" --json name,headSha,headBranch,event,conclusion \
+              > "${RUNNER_TEMP}/runs.json"
+            # gh field names differ from the gate. Normalise them.
+            python3 - <<'PY'
+import json, os
+from pathlib import Path
+src = Path(os.environ["RUNNER_TEMP"]) / "runs.json"
+rows = []
+for run in json.loads(src.read_text() or "[]"):
+    rows.append({
+        "name": run.get("name"),
+        "path": ".github/workflows/ci.yml",
+        "head_sha": run.get("headSha"),
+        "head_branch": run.get("headBranch"),
+        "event": run.get("event"),
+        "conclusion": run.get("conclusion"),
+    })
+src.write_text(json.dumps(rows))
+PY
+            OUROBOROS_CI_RUNS_JSON="${RUNNER_TEMP}/runs.json" ./tools/release.sh gate | tee "${RUNNER_TEMP}/decision.txt"
+          else
+            if [ "${{ github.event.workflow_run.event }}" = "pull_request" ] && [ "${{ github.event.workflow_run.head_repository.full_name }}" != "${{ github.repository }}" ]; then
+              echo "should_release=false" | tee "${RUNNER_TEMP}/decision.txt"
+              echo "reason=untrusted pull request" | tee -a "${RUNNER_TEMP}/decision.txt"
+            else
+              gh pr list --state merged --base main --search "${OUROBOROS_RELEASE_SHA}" --json mergedAt,mergeCommit,base \
+                > "${RUNNER_TEMP}/pulls-raw.json"
+              python3 - <<'PY'
+import json, os
+from pathlib import Path
+raw = json.loads(Path(os.environ["RUNNER_TEMP"], "pulls-raw.json").read_text() or "[]")
+rows = []
+for pull in raw:
+    merge = pull.get("mergeCommit") or {}
+    rows.append({
+        "merged_at": pull.get("mergedAt"),
+        "merge_commit_sha": merge.get("oid"),
+        "base": {"ref": (pull.get("base") or {}).get("ref", "")},
+    })
+Path(os.environ["RUNNER_TEMP"], "pulls.json").write_text(json.dumps(rows))
+PY
+              OUROBOROS_PULLS_JSON="${RUNNER_TEMP}/pulls.json" ./tools/release.sh gate | tee "${RUNNER_TEMP}/decision.txt"
+            fi
+          fi
+          grep '^should_release=' "${RUNNER_TEMP}/decision.txt" >> "${GITHUB_OUTPUT}"
+          grep '^release_sha=' "${RUNNER_TEMP}/decision.txt" >> "${GITHUB_OUTPUT}"
+
+  release:
+    name: Package eligible commit
+    needs: check-trigger
+    if: needs.check-trigger.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check-trigger.outputs.release_sha }}
+
+      - name: Build the local archive
+        run: ./tools/release.sh package
+
+      - name: Publication remains disabled
+        env:
+          OUROBOROS_RELEASE_PUBLISH: ${{ vars.OUROBOROS_RELEASE_PUBLISH }}
+        run: |
+          if [ "${OUROBOROS_RELEASE_PUBLISH}" != "1" ]; then
+            echo "Archive built. GitHub release was not created."
+            exit 0
+          fi
+          echo "OUROBOROS_RELEASE_PUBLISH=1 is set, but this workflow still does not create a release."
+          exit 1

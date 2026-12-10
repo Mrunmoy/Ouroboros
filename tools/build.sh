@@ -1,0 +1,245 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
+#
+# Canonical build, test, sanitizer, format, and cross-compile entry point.
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "${ROOT_DIR}"
+
+usage() {
+    cat <<'EOF'
+Usage: ./tools/build.sh [command]
+
+Commands:
+  all             format, debug, release, sanitizers, tsan, clang, examples
+  debug           Configure, build, and test the host debug preset
+  release         Configure, build, and test the host release preset
+  sanitizers      ASan + UBSan
+  tsan            ThreadSanitizer
+  clang           Host tests with clang++
+  arm             Cross-compile a freestanding instantiation when arm-none-eabi-g++ exists
+  arm64           Cross-compile when aarch64-linux-gnu-g++ exists
+  examples        Build and run host examples
+  emulate         Run a QEMU image when qemu-system-arm and a toolchain exist
+  consume         Install the package and build examples/consume_package
+  benchmark       Build the footprint report and legacy benchmarks when present
+  soak            Continuous campaign. Default 30s smoke. Eight-hour evidence needs
+                  OUROBOROS_SOAK_SECONDS=28800
+  validate        debug, sanitizers, examples, consume, and a short soak
+  format          Check clang-format and reject silenced (void) casts in new sources
+  format-fix      Format C++ sources in place
+  clean           Remove build/ and dist/
+  help            Show this message
+
+Cross and emulator commands record a limitation and exit 0 when the toolchain
+is absent, because those tools are not part of the library. They do not claim
+that the target was executed.
+EOF
+}
+
+jobs() {
+    echo "${OUROBOROS_JOBS:-$(nproc)}"
+}
+
+have_ninja() {
+    command -v ninja >/dev/null 2>&1
+}
+
+run_preset() {
+    local preset="$1"
+    echo "=== [build] ${preset} ==="
+    if have_ninja; then
+        cmake --preset "${preset}"
+        cmake --build --preset "${preset}" -j"$(jobs)"
+        ctest --preset "${preset}" --output-on-failure
+    else
+        local dir="build/${preset}"
+        cmake -S . -B "${dir}" -G "Unix Makefiles" \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_STANDARD=20 \
+            -DOUROBOROS_BUILD_EXAMPLES=ON \
+            -DOUROBOROS_BUILD_QUALIFICATION=ON
+        cmake --build "${dir}" -j"$(jobs)"
+        ctest --test-dir "${dir}" --output-on-failure
+    fi
+}
+
+source_dirs() {
+    echo include tests examples qualification tools inc example
+}
+
+cmd_format() {
+    echo "=== [build] clang-format and static hygiene ==="
+    if ! command -v clang-format >/dev/null 2>&1; then
+        echo "Error: clang-format was not found." >&2
+        exit 1
+    fi
+    # shellcheck disable=SC2046
+    clang-format --dry-run --Werror $(find include tests examples qualification tools inc -type f \( -name '*.hpp' -o -name '*.cpp' -o -name '*.h' \) ! -path '*/vendor/*')
+    if grep -RIn --exclude-dir=vendor -E '#include.*\.\.' include tests examples qualification 2>/dev/null; then
+        echo "Error: relative include detected." >&2
+        exit 1
+    fi
+    if grep -RIn --exclude-dir=vendor -E '(^|[^[:alnum:]_])\(void\)[[:space:]]*' include examples qualification 2>/dev/null; then
+        echo "Error: silenced (void) cast detected." >&2
+        exit 1
+    fi
+    echo "[build] Static hygiene passed."
+}
+
+cmd_format_fix() {
+    # shellcheck disable=SC2046
+    clang-format -i $(find include tests examples qualification tools inc example -type f \( -name '*.hpp' -o -name '*.cpp' -o -name '*.h' \) ! -path '*/vendor/*')
+}
+
+cmd_arm() {
+    if ! command -v arm-none-eabi-g++ >/dev/null 2>&1; then
+        echo "[build] arm-none-eabi-g++ is not installed. Cross-compilation was not performed."
+        mkdir -p build/limitations
+        echo "arm-none-eabi-g++ missing" > build/limitations/arm.txt
+        return 0
+    fi
+    echo "=== [build] Cortex-M freestanding instantiation ==="
+    mkdir -p build/arm
+    arm-none-eabi-g++ -std=c++20 -fno-exceptions -fno-rtti -ffreestanding -Os -c \
+        tools/instantiate.cpp -Iinclude -o build/arm/instantiate.o
+    arm-none-eabi-size build/arm/instantiate.o | tee build/arm/size.txt
+    python3 tools/check_no_alloc.py --nm arm-none-eabi-nm build/arm/instantiate.o
+}
+
+cmd_arm64() {
+    local compiler=""
+    if command -v aarch64-linux-gnu-g++ >/dev/null 2>&1; then
+        compiler=aarch64-linux-gnu-g++
+    elif command -v aarch64-none-elf-g++ >/dev/null 2>&1; then
+        compiler=aarch64-none-elf-g++
+    else
+        echo "[build] No AArch64 cross compiler is installed. Cross-compilation was not performed."
+        mkdir -p build/limitations
+        echo "aarch64 compiler missing" > build/limitations/arm64.txt
+        return 0
+    fi
+    mkdir -p build/arm64
+    "${compiler}" -std=c++20 -fno-exceptions -fno-rtti -c tools/instantiate.cpp -Iinclude \
+        -o build/arm64/instantiate.o
+    echo "[build] AArch64 object compiled with ${compiler}. It was not executed."
+}
+
+cmd_emulate() {
+    if ! command -v qemu-system-arm >/dev/null 2>&1 || ! command -v arm-none-eabi-g++ >/dev/null 2>&1; then
+        echo "[build] QEMU system emulation was not executed. qemu-system-arm or the ARM toolchain is absent."
+        mkdir -p build/limitations
+        echo "qemu or arm toolchain missing" > build/limitations/emulate.txt
+        return 0
+    fi
+    echo "[build] No board image is shipped. Emulation was not claimed."
+    return 0
+}
+
+cmd_examples() {
+    run_preset host-debug
+    local dir="build/host-debug"
+    if [[ ! -d ${dir} ]]; then
+        dir="build/host-debug"
+    fi
+    cmake --build "${dir}" -j"$(jobs)"
+    ctest --test-dir "${dir}" -R 'example_' --output-on-failure
+}
+
+cmd_consume() {
+    local prefix="${ROOT_DIR}/build/install"
+    rm -rf "${prefix}" build/consume
+    cmake -S . -B build/consume-stage -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=20 \
+        -DOUROBOROS_BUILD_EXAMPLES=OFF
+    cmake --build build/consume-stage -j"$(jobs)"
+    cmake --install build/consume-stage --prefix "${prefix}"
+    cmake -S examples/consume_package -B build/consume -DCMAKE_PREFIX_PATH="${prefix}" \
+        -DCMAKE_CXX_STANDARD=20
+    cmake --build build/consume -j"$(jobs)"
+    ./build/consume/consume_ouroboros
+}
+
+cmd_benchmark() {
+    cmake -S . -B build/bench-host -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=20 \
+        -DOUROBOROS_BUILD_QUALIFICATION=ON -DOUROBOROS_BUILD_BENCHMARKS=ON
+    cmake --build build/bench-host -j"$(jobs)" --target ouroboros_footprint
+    ./build/bench-host/qualification/ouroboros_footprint | tee build/bench-host/footprint.txt
+    if [[ -x build/bench-host/bench/ouroboros_bench ]]; then
+        ./build/bench-host/bench/ouroboros_bench --benchmark_min_time=0.05s || true
+    fi
+}
+
+cmd_soak() {
+    local seconds="${OUROBOROS_SOAK_SECONDS:-30}"
+    cmake -S . -B build/soak -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=20 \
+        -DOUROBOROS_BUILD_QUALIFICATION=ON
+    cmake --build build/soak -j"$(jobs)" --target ouroboros_endurance
+    local stamp
+    stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+    local out="qualification/evidence/${stamp}"
+    mkdir -p "${out}"
+    git rev-parse HEAD > "${out}/revision.txt" || true
+    sha256sum build/soak/qualification/ouroboros_endurance > "${out}/binary.sha256"
+    local mode
+    for mode in spsc mpsc spmc history; do
+        local extra=()
+        if [[ ${mode} == spsc ]]; then
+            extra+=(--overload)
+        fi
+        ./build/soak/qualification/ouroboros_endurance --mode "${mode}" --seconds "${seconds}" \
+            "${extra[@]}" --output "${out}/${mode}.log" | tee "${out}/${mode}.summary"
+    done
+    echo "[build] Soak evidence is in ${out}. A 30s run is a smoke test, not the eight-hour campaign."
+}
+
+cmd_validate() {
+    cmd_format
+    run_preset host-debug
+    if have_ninja; then
+        cmake --preset host-sanitizers
+        cmake --build --preset host-sanitizers -j"$(jobs)"
+        ctest --test-dir build/host-sanitizers --output-on-failure
+    fi
+    cmd_consume
+    OUROBOROS_SOAK_SECONDS=5 cmd_soak
+}
+
+cmd="${1:-all}"
+case "${cmd}" in
+    all)
+        cmd_format
+        run_preset host-debug
+        run_preset host-release
+        run_preset host-sanitizers
+        run_preset host-tsan
+        run_preset host-clang
+        cmd_examples
+        cmd_arm
+        cmd_arm64
+        cmd_emulate
+        ;;
+    debug) run_preset host-debug ;;
+    release) run_preset host-release ;;
+    sanitizers) run_preset host-sanitizers ;;
+    tsan) run_preset host-tsan ;;
+    clang) run_preset host-clang ;;
+    arm) cmd_arm ;;
+    arm64) cmd_arm64 ;;
+    examples) cmd_examples ;;
+    emulate) cmd_emulate ;;
+    consume) cmd_consume ;;
+    benchmark) cmd_benchmark ;;
+    soak) cmd_soak ;;
+    validate) cmd_validate ;;
+    format) cmd_format ;;
+    format-fix) cmd_format_fix ;;
+    clean) rm -rf build dist ;;
+    help|-h|--help) usage ;;
+    *)
+        usage
+        exit 2
+        ;;
+esac

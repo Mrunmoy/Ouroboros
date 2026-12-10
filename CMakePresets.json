@@ -1,0 +1,73 @@
+{
+    "version": 3,
+    "configurePresets": [
+        {
+            "name": "host-debug",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/host-debug",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_CXX_STANDARD": "20",
+                "OUROBOROS_BUILD_EXAMPLES": "ON",
+                "OUROBOROS_BUILD_QUALIFICATION": "ON"
+            }
+        },
+        {
+            "name": "host-release",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/host-release",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_CXX_STANDARD": "20",
+                "OUROBOROS_BUILD_EXAMPLES": "ON",
+                "OUROBOROS_BUILD_QUALIFICATION": "ON"
+            }
+        },
+        {
+            "name": "host-sanitizers",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/host-sanitizers",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_CXX_STANDARD": "20",
+                "OUROBOROS_ENABLE_SANITIZERS": "ON",
+                "OUROBOROS_BUILD_EXAMPLES": "OFF"
+            }
+        },
+        {
+            "name": "host-tsan",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/host-tsan",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_CXX_STANDARD": "20",
+                "OUROBOROS_ENABLE_TSAN": "ON"
+            }
+        },
+        {
+            "name": "host-clang",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/host-clang",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "CMAKE_CXX_STANDARD": "20",
+                "OUROBOROS_BUILD_EXAMPLES": "ON"
+            }
+        }
+    ],
+    "buildPresets": [
+        {"name": "host-debug", "configurePreset": "host-debug"},
+        {"name": "host-release", "configurePreset": "host-release"},
+        {"name": "host-sanitizers", "configurePreset": "host-sanitizers"},
+        {"name": "host-tsan", "configurePreset": "host-tsan"},
+        {"name": "host-clang", "configurePreset": "host-clang"}
+    ],
+    "testPresets": [
+        {"name": "host-debug", "configurePreset": "host-debug", "output": {"outputOnFailure": true}},
+        {"name": "host-release", "configurePreset": "host-release", "output": {"outputOnFailure": true}},
+        {"name": "host-sanitizers", "configurePreset": "host-sanitizers", "output": {"outputOnFailure": true}},
+        {"name": "host-tsan", "configurePreset": "host-tsan", "output": {"outputOnFailure": true}},
+        {"name": "host-clang", "configurePreset": "host-clang", "output": {"outputOnFailure": true}}
+    ]
+}
