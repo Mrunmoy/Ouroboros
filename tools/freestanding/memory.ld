@@ -8,7 +8,11 @@ MEMORY
 
 SECTIONS
 {
-    .vectors : { KEEP(*(.vectors)) } > FLASH
+    .vectors :
+    {
+        LONG(0x20020000)
+        LONG(reset + 1)
+    } > FLASH
     .text : { *(.text*) *(.rodata*) } > FLASH
     .data : { *(.data*) } > RAM AT > FLASH
     .bss :
@@ -18,4 +22,5 @@ SECTIONS
         *(COMMON)
         __bss_end = .;
     } > RAM
+    /DISCARD/ : { *(.init_array*) *(.fini_array*) }
 }

@@ -108,7 +108,7 @@ PY
     if: needs.check-trigger.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -117,13 +117,20 @@ PY
       - name: Build the local archive
         run: ./tools/release.sh package
 
-      - name: Publication remains disabled
+      - name: Publish the GitHub release when authorised
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OUROBOROS_RELEASE_PUBLISH: ${{ vars.OUROBOROS_RELEASE_PUBLISH }}
         run: |
+          set -euo pipefail
           if [ "${OUROBOROS_RELEASE_PUBLISH}" != "1" ]; then
-            echo "Archive built. GitHub release was not created."
+            echo "Archive built. GitHub release was not created because OUROBOROS_RELEASE_PUBLISH is not 1."
             exit 0
           fi
-          echo "OUROBOROS_RELEASE_PUBLISH=1 is set, but this workflow still does not create a release."
-          exit 1
+          TAG="$(./tools/release.sh next-version)"
+          gh release create "${TAG}" \
+            --target "${{ needs.check-trigger.outputs.release_sha }}" \
+            --title "${TAG}" \
+            --notes "Ouroboros ${TAG}. Publication was explicitly authorised." \
+            dist/ouroboros-"${TAG}".tar.gz \
+            dist/ouroboros-"${TAG}".tar.gz.sha256

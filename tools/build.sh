@@ -192,11 +192,9 @@ cmd_emulate() {
     echo "=== [build] QEMU netduino2 smoke (${qemu}) ==="
     mkdir -p build/emulate
     "${cxx}" -std=c++20 -fno-exceptions -fno-rtti -ffreestanding -Os -mcpu=cortex-m4 -mthumb \
-        -c tools/instantiate.cpp -Iinclude -o build/emulate/instantiate.o
-    "${cxx}" -std=c++20 -fno-exceptions -fno-rtti -ffreestanding -Os -mcpu=cortex-m4 -mthumb \
         -c tools/freestanding/reset.cpp -Iinclude -o build/emulate/reset.o
     "${cxx}" -nostdlib -mcpu=cortex-m4 -mthumb -T tools/freestanding/memory.ld \
-        build/emulate/reset.o build/emulate/instantiate.o -o build/emulate/smoke.elf
+        build/emulate/reset.o -o build/emulate/smoke.elf
     # Two seconds is enough to show the image reached semihosting exit.
     if ! timeout 5 "${qemu}" -M netduinoplus2 -nographic -semihosting-config enable=on,target=native \
         -kernel build/emulate/smoke.elf; then

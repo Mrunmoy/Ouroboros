@@ -1,144 +1,116 @@
 # Ouroboros
 
+![Ouroboros banner](assets/banner.png)
+
 [![CI](https://github.com/Mrunmoy/Ouroboros/actions/workflows/ci.yml/badge.svg)](https://github.com/Mrunmoy/Ouroboros/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https://mrunmoy.github.io/Ouroboros/badges/coverage.json)](https://mrunmoy.github.io/Ouroboros/coverage/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Dashboard](https://img.shields.io/badge/Dashboard-Live-darkblue?style=flat)](https://mrunmoy.github.io/Ouroboros/)
+[![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](docs/CODING_STANDARD.md)
+[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20ARM%20%7C%20AArch64-lightgrey.svg)](docs/ENGINEERING_JOURNAL.md)
 
-Lock-free, cache-friendly ring buffers for C++17 in three flavors: SPSC, MPSC, and SPMC.
+Ouroboros is a header-only, bounded-memory buffering library for acquisition, peripheral transfer, and pointer-free shared memory. It is not an allocator, scheduler, IPC stack, DMA driver, or storage system. It has no required dependency on another Elysium library or on an RTOS.
 
-Ouroboros is a header-only library built around a single template -- `RingBuffer<T, Capacity, CacheLineSize>` -- that works with any trivially copyable type. The control block separates head and tail onto distinct cache lines to eliminate false sharing, and the entire layout is pointer-free so it can live in shared memory.
-
-## Quick Start
-
-```cpp
-#include <spsc/RingBuffer.h>
-
-ouroboros::spsc::RingBuffer<int, 1024> rb;
-
-rb.push(42);
-
-int val;
-rb.pop(val);  // val == 42
-```
-
-MPSC and SPMC follow the same interface -- just swap the header:
-
-```cpp
-#include <mpsc/RingBuffer.h>   // multiple producers, single consumer
-#include <spmc/RingBuffer.h>   // single producer, multiple consumers
-```
+The public API is C++20, version 2.0.0. The tagged v1.0.0 release and its camelCase headers are not this API. That tag has not been moved.
 
 ## Variants
 
-All three variants share the same template signature:
+| Type | Role | Progress |
+|---|---|---|
+| `spsc_inline` / `spsc_view` / `byte_ring` | One producer, one consumer. Primary acquisition path | Wait-free for that pair on the copy and reserve paths. Not wait-free if a second participant or a concurrent `reset` is added |
+| `mpsc_inline` | Several producers, one consumer | Not lock-free. A producer preempted after claim and before publish blocks that prefix. Retries stop at `k_max_retries` |
+| `spmc_inline` | One producer, several consumers. Work distribution, not broadcast | Not lock-free. A consumer preempted after claim and before release holds that one slot |
+| `circular_history` | Pre-trigger sample history | Not a FIFO. One writer and one snapshot. Unpinned history overwrites the oldest sample |
+
+There is no MPMC queue and no variable-length record queue. A large payload is a fixed-size descriptor referring to memory the caller owns.
+
+## Ownership
+
+Ordinary rings keep unread data when they are full. `push` and `reserve_write` return `k_full`. They do not overwrite.
+
+Zero-copy SPSC has one write reservation and one read reservation:
+
+1. Producer: `reserve_write`, fill the spans, `commit`.
+2. Consumer: `reserve_read`, use the spans, `release`.
+
+`commit` and `release` may be partial. `cancel` returns an unpublished or unreleased software reservation. After `mark_external()`, cancel does not recycle the memory. The caller must `complete_after_quiesce` only once the device is idle. Destroying an external reservation latches `k_device_owned` until `recover_producer` or `recover_consumer`.
+
+Cache maintenance is an injected function pair. Clean may round out to a whole line. Invalidate refuses a partial line. The library does not execute cache instructions and does not decide whether memory is physically DMA-reachable.
+
+`irq_mask` is a single-core critical section. It is not multicore synchronisation. `atomic_concurrent` requires lock-free 32-bit atomics. `single_context` is for one execution context and is not ISR-safe.
+
+Shared memory is pointer-free (`magic` `0x4F55524F`, layout version 1, `data_offset` instead of a pointer). `attach` does not reinitialise. A successful Linux `memfd` test is not a universal interprocess guarantee. Reservations contain pointers and stay in the attaching process.
+
+## Storage
+
+1. `spsc_inline<Element, Capacity, Sync, Layout>` keeps storage inside the object.
+2. `spsc_view::init` uses caller-owned bytes and a power-of-two capacity chosen at runtime.
+3. `compact_layout` puts cursors adjacent. `isolated_layout` gives the producer and the consumer separate 64-byte lines.
+
+Measured on this host with `ouroboros_footprint` (not an MCU timing result):
+
+| Object | Storage | Payload | Overhead |
+|---|---:|---:|---:|
+| SPSC compact `uint8_t` / 256 | 316 | 256 | 60 |
+| SPSC isolated `uint8_t` / 256 | 448 | 256 | 192 |
+| SPSC compact `uint32_t` / 1024 | 4156 | 4096 | 60 |
+| SPSC isolated `uint32_t` / 1024 | 4288 | 4096 | 192 |
+| MPSC compact `uint32_t` / 256 | 2056 | 1024 | 1032 |
+| MPSC or SPMC isolated `uint32_t` / 256 | 2176 | 1024 | 1152 |
+| History `uint32_t` / 256 | 1048 | 1024 | 24 |
+
+An external `uint32_t` ring of 1024 elements needs 4288 bytes. Compact SPSC control is 60 bytes. Isolated SPSC control is 192 bytes. An MPSC slot is 8 bytes for `uint32_t` in the compact measurement.
+
+## Quick start
 
 ```cpp
-template <typename T, uint32_t Capacity, uint32_t CacheLineSize = 64>
-class RingBuffer;
+#include "ouroboros/spsc_queue.hpp"
+
+ouroboros::spsc_inline<int, 1024> ring;
+if (ring.push(42) != ouroboros::status::k_ok) {
+    return 1;
+}
+int value = 0;
+if (ring.pop(value) != ouroboros::status::k_ok) {
+    return 1;
+}
 ```
-
-`Capacity` must be a power of 2. `T` must be trivially copyable. Set `CacheLineSize` to 128 for Apple M-series and ARM big cores.
-
-| Concern | SPSC | MPSC / SPMC |
-|---|---|---|
-| Atomics per op | 1 load + 1 store | 1 CAS loop + sequence store |
-| Memory per slot | `sizeof(T)` | `sizeof(atomic<uint32_t>) + sizeof(T)` |
-| Bulk ops | Yes (`write`/`read`/`peek`/`skip`, memcpy path) | Not available |
-| Wait-free? | Yes | CAS retry loop, lock-free but not wait-free |
-
-The SPSC variant also provides `ByteRingBuffer<N>`, a convenience alias for byte-stream and IPC use cases.
-
-## Architecture
-
-![SPSC Ring Buffer Layout](doc/diagrams/spsc-ring-buffer.png)
-
-The ring uses power-of-two masking on monotonically increasing head/tail counters. The SPSC variant achieves wait-free progress with a single `acquire` load and a single `release` store per operation. MPSC and SPMC use Vyukov-style per-slot sequence counters so that the contended side (multiple producers or multiple consumers) coordinates through CAS on the shared index while the uncontended side stays single-threaded.
-
-For a detailed implementation walkthrough, see [WalkthroughSPSC.md](WalkthroughSPSC.md).
-
-## Performance
-
-The [live dashboard](https://mrunmoy.github.io/Ouroboros/) is updated on every push to `main` and reports:
-
-- SPSC, MPSC, and SPMC throughput (items/sec, GiB/sec)
-- ARM cross-compiled code size for Cortex-M4, Cortex-A53, and Cortex-R5
-- Native code size breakdown (`text`, `data`, `bss`)
-- `sizeof` footprint across multiple configurations
-- Line-level test coverage
-
-## Platform Support
-
-| Compiler | Minimum Version | Standard |
-|---|---|---|
-| GCC | 7+ | C++17 |
-| Clang | 5+ | C++17 |
-| MSVC | 2017+ | C++17 |
-
-ARM targets (Cortex-M4, A53, R5) are tracked for code size in CI but not tested at runtime.
-
-## Installation
-
-Ouroboros is header-only. The simplest path is copying `inc/spsc/`, `inc/mpsc/`, and `inc/spmc/` into your project's include tree.
-
-**As a CMake subdirectory:**
 
 ```bash
-git submodule add https://github.com/Mrunmoy/Ouroboros vendor/ouroboros
+cmake --preset host-debug
+cmake --build --preset host-debug
+ctest --preset host-debug --output-on-failure
 ```
 
-```cmake
-add_subdirectory(vendor/ouroboros)
-target_link_libraries(your_target PRIVATE ouroboros)
-```
+The routine entry points are `./tools/build.sh` and `./tools/release.sh`. `./tools/release.sh package` writes a local archive. It does not publish. A GitHub release is created only when `OUROBOROS_RELEASE_PUBLISH=1` and the release gate has accepted that exact `main` commit.
 
-Tests and examples are automatically disabled when Ouroboros is consumed as a subdirectory.
-
-## Building from Source
+Install and consume the package:
 
 ```bash
-# Clone with test dependencies:
-git clone --recursive https://github.com/Mrunmoy/Ouroboros
-cd Ouroboros
-
-# Build script (recommended):
-python3 build.py -t           # build + run all tests
-python3 build.py -e           # build + examples
-python3 build.py -c -t -e    # clean build + tests + examples
-
-# Or use CMake directly:
-cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j$(nproc)
-ctest --test-dir build --output-on-failure
+./tools/build.sh consume
 ```
 
-The test suite contains 109 unit tests including multi-threaded stress tests. Google Test 1.14.0 is vendored as a submodule under `test/vendor/`.
+## Examples
 
-## Project Layout
+Host programs in `examples/` cover SPSC, MPSC, SPMC, byte streams, bulk and zero-copy transfer, contiguous and wrapping reservations, partial commit, external and runtime storage, DMA ownership with simulated completion, descriptor queues, shared memory, circular history, pre-trigger capture, and backpressure.
 
-```
-inc/
-  spsc/RingBuffer.h          # SPSC ring buffer (header-only)
-  mpsc/RingBuffer.h          # MPSC ring buffer (header-only)
-  spmc/RingBuffer.h          # SPMC ring buffer (header-only)
-test/                         # 109 unit tests (see test/README.md)
-example/                      # Usage examples (see example/README.md)
-bench/                        # Throughput and code-size benchmarks
-doc/diagrams/                 # Architecture diagrams
-scripts/                      # CI and dashboard generation
-build.py                      # Build driver script
-WalkthroughSPSC.md            # Guided SPSC implementation walkthrough
-FUTURE.md                     # Roadmap
-```
+`freertos_queue`, `threadx_queue`, and `zephyr_queue` are host stand-ins for a critical section. They do not boot those kernels. A Cortex-M4 push/pop does run under QEMU `netduinoplus2` via `./tools/build.sh emulate`. That smoke test is not a peripheral or DMA qualification.
 
-## Documentation
+## Qualification
 
-- [WalkthroughSPSC.md](WalkthroughSPSC.md) -- step-by-step guide to the SPSC implementation
-- [inc/mpsc/DESIGN.md](inc/mpsc/DESIGN.md) -- MPSC design rationale
-- [inc/spmc/DESIGN.md](inc/spmc/DESIGN.md) -- SPMC design rationale
-- [doc/architecture-guide.md](doc/architecture-guide.md) -- architecture guide and diagram conventions
-- [FUTURE.md](FUTURE.md) -- planned work and open questions
+Host debug and ASan/UBSan have passed the current suite, including two 2.5 s acquisition stalls at 160 KiB/s, capacity-one behaviour, producer and consumer preemption, counter wrap after an idle rebase, shared-memory exchange across two virtual addresses, and external DMA ownership. Details and the commands still outstanding are in `docs/ENGINEERING_JOURNAL.md`.
+
+The live dashboard remains [mrunmoy.github.io/Ouroboros](https://mrunmoy.github.io/Ouroboros/). Desktop timings are not MCU timings.
+
+## Known limits
+
+- MPSC and SPMC do not guarantee lock-free or wait-free progress.
+- One SPSC reservation per side.
+- Circular history is single-writer. `copy_chronological` is not a concurrent reader.
+- Eight-hour endurance has not been run. A Clio endurance process was already using this machine.
+- FreeRTOS, ThreadX, and Zephyr have not been booted in this tree.
+- Publication is disabled until the owner sets `OUROBOROS_RELEASE_PUBLISH=1`.
 
 ## License
 
-MIT -- see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
