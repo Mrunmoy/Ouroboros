@@ -1,6 +1,6 @@
 # Public contracts
 
-This is the contract an installed Ouroboros 2.0.0 package offers to Aether and any other consumer. Include `ouroboros/spsc_queue.hpp`, `ouroboros/mpsc_queue.hpp`, `ouroboros/spmc_queue.hpp`, or `ouroboros/circular_history.hpp`. Link `ouroboros::ouroboros`. The library allocates nothing and does not throw.
+This is the contract an installed Ouroboros 2.0.1 package offers to Aether and any other consumer. A 2.0 request remains compatible. The package is architecture independent. Include `ouroboros/spsc_queue.hpp`, `ouroboros/mpsc_queue.hpp`, `ouroboros/spmc_queue.hpp`, or `ouroboros/circular_history.hpp`. Link `ouroboros::ouroboros`. The library allocates nothing and does not throw.
 
 ## Buffering
 

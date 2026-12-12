@@ -11,7 +11,7 @@
 
 Ouroboros is a header-only, bounded-memory buffering library for acquisition, peripheral transfer, and pointer-free shared memory. It is not an allocator, scheduler, IPC stack, DMA driver, or storage system. It has no required dependency on another Elysium library or on an RTOS.
 
-The public API is C++20, version 2.0.0. The tagged v1.0.0 release and its camelCase headers are not this API. That tag has not been moved.
+The public API is C++20, version 2.0.1. The tagged v1.0.0 release and its camelCase headers are not this API. That tag has not been moved. v2.0.0 remains the first C++20 release.
 
 ## Variants
 

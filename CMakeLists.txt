@@ -4,7 +4,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(ouroboros
-    VERSION 2.0.0
+    VERSION 2.0.1
     LANGUAGES CXX
     DESCRIPTION "Bounded-memory rings for acquisition, IPC, and embedded transfer"
 )
@@ -76,10 +76,13 @@ configure_package_config_file(
     ${CMAKE_CURRENT_BINARY_DIR}/ouroborosConfig.cmake
     INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ouroboros
 )
+# Header-only. The package must be found by a 32-bit consumer after a 64-bit
+# install. SameMajorVersion is unchanged: a 2.x request still accepts this tree.
 write_basic_package_version_file(
     ${CMAKE_CURRENT_BINARY_DIR}/ouroborosConfigVersion.cmake
     VERSION ${PROJECT_VERSION}
     COMPATIBILITY SameMajorVersion
+    ARCH_INDEPENDENT
 )
 install(FILES
     ${CMAKE_CURRENT_BINARY_DIR}/ouroborosConfig.cmake
