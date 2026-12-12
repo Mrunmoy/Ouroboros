@@ -23,7 +23,9 @@ version_file="${prefix}/lib/cmake/ouroboros/ouroborosConfigVersion.cmake"
 if [[ ! -f ${version_file} ]]; then
     version_file="${prefix}/lib64/cmake/ouroboros/ouroborosConfigVersion.cmake"
 fi
-if ! grep -q 'if("TRUE")' "${version_file}"; then
+# CMake 3.22 leaves a dead pointer-size check behind if("TRUE"). Later CMake
+# omits the check. Either form is architecture independent. A live check is not.
+if grep -q 'PACKAGE_VERSION_UNSUITABLE' "${version_file}" && ! grep -q 'if("TRUE")' "${version_file}"; then
     echo "Error: the installed version file is not architecture independent." >&2
     exit 1
 fi
