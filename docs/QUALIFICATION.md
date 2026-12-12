@@ -122,7 +122,7 @@ The continuous campaigns and the meaning of `delivered` and `rejected` are in [E
 
 ## Publication
 
-`./tools/release.sh package` writes `dist/ouroboros-v2.0.0.tar.gz`. The archive is the headers, the CMake package, the license, and the README. It does not contain tests, evidence, firmware, or GoogleTest. An earlier local archive hashed to `d2e3fa3de57c0417a89a4a3354048e9df741514a43a37b1ea1db3d86c06c02fc` before later README edits. The published asset checksum is the one attached to the GitHub release, checked by downloading that asset.
+`./tools/release.sh package` writes `dist/ouroboros-v2.0.0.tar.gz` for that tag. The archive is the headers, the CMake package, the license, and the README. It does not contain tests, evidence, firmware, or GoogleTest. An earlier local archive hashed to `d2e3fa3de57c0417a89a4a3354048e9df741514a43a37b1ea1db3d86c06c02fc` before later README edits. The published v2.0.0 asset checksum is the one attached to the GitHub release, checked by downloading that asset. That version file rejects a 32-bit `find_package`. v2.0.1 keeps the same headers apart from the patch number and marks the package architecture independent. `./tools/build.sh package-arch` is the regression.
 
 `examples/consume_package` against an install of this package prints `consume_package ok 131072`.
 

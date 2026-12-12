@@ -57,10 +57,10 @@ cmd_package() {
 cmd_check() {
     local tag
     tag="$(version_tag)"
-    grep -q "VERSION 2.0.0" CMakeLists.txt
+    grep -q "VERSION 2.0.1" CMakeLists.txt
     grep -q "k_major = 2" include/ouroboros/version.hpp
     grep -q "k_minor = 0" include/ouroboros/version.hpp
-    grep -q "k_patch = 0" include/ouroboros/version.hpp
+    grep -q "k_patch = 1" include/ouroboros/version.hpp
     if [[ "${OUROBOROS_RELEASE_PUBLISH:-}" == "1" ]]; then
         echo "[release] OUROBOROS_RELEASE_PUBLISH is set. trigger would attempt publication."
     else

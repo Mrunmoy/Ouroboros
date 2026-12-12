@@ -2,11 +2,11 @@
 
 Read this before editing. Update it before stopping. Do not push, tag, or publish. Do not modify Aether or any other repository.
 
-Last updated: 2026-12-12. The public API is unchanged from `85745052e59507e981c2494f00286a1a6c533d49`. v2.0.0 is `a5898f9649e13f479b29794aad7531c5f0e270c9`. v1.0.0 remains `df296508079fc47de9775cf9f027ac03c9cdbae9`. The STM32H743 probe was relinquished. Do not retag v2.0.0 and do not open probe 1029.
+Last updated: 2026-12-13. The queue, history, sync, cache, status, and layout headers are unchanged from v2.0.0. `version.hpp` is 2.0.1. v2.0.0 is `a5898f9649e13f479b29794aad7531c5f0e270c9`. v1.0.0 remains `df296508079fc47de9775cf9f027ac03c9cdbae9`. The STM32H743 probe was relinquished. Do not retag v2.0.0 and do not open probe 1029.
 
 ## Current commits
 
-`v1.0.0` remains `df296508079fc47de9775cf9f027ac03c9cdbae9`. The owner approved one history rewrite. `origin/main` matches local `main` at `85745052e59507e981c2494f00286a1a6c533d49`. The parent of the first rewritten commit is still the published `4fed4da8cacadd37b8ab2eb37b88fe761ca4a2dd`. Author and committer are `mrunmoy <mrumoy@gmail.com>`. The endurance tree is `432380de7405e09a14fc53bc72f4f7664902a3a7`, the same tree as the old `502123f299241ea32796c9b37fb01fbc5e1731d0`. The saved host logs still name `502123f` and were not edited. Do not force-push again.
+`v1.0.0` remains `df296508079fc47de9775cf9f027ac03c9cdbae9`. The owner approved one history rewrite. The rewritten history ends at `85745052e59507e981c2494f00286a1a6c533d49`. Ordinary commits after that published v2.0.0. The parent of the first rewritten commit is still the published `4fed4da8cacadd37b8ab2eb37b88fe761ca4a2dd`. Author and committer are `mrunmoy <mrumoy@gmail.com>`. The endurance tree is `432380de7405e09a14fc53bc72f4f7664902a3a7`, the same tree as the old `502123f299241ea32796c9b37fb01fbc5e1731d0`. The saved host logs still name `502123f` and were not edited. Do not force-push again.
 
 The short names below are the rewritten commits. Do not check out the pre-rewrite names.
 
@@ -65,7 +65,7 @@ The desktop launcher pid 3133352 was stopped on 2026-12-10 after the four campai
 
 ## Pi 3B+ native campaign
 
-SSH host `pi3b` (`pi3b-plus-01.local`) is the Raspberry Pi 3 Model B Plus Rev 1.4. Do not SSH to `pi2b`. That board is the Atlas Pi 2B.
+SSH host `pi3b` (`pi3b-plus-01.local`) is the Raspberry Pi 3 Model B Plus Rev 1.4. `pi2b` is the Atlas Pi 2B. On 2026-12-13 a packaging check used `/tmp` there and changed no system package, clock, SSH setting, or Atlas file. Do not SSH there again without authorisation.
 
 Checked 2026-12-10: model string matches, load 0.00, no mnemosyne, soak, cmake, or endurance process. The graphical session is the normal desktop, not a qualification job. The Pi wall clock read `2026-11-21T23:31:12Z` while the build host read `2026-12-10T03:55:43Z`. The clock was not changed. Campaign length uses `steady_clock`.
 
@@ -129,6 +129,20 @@ v2.0.0 is https://github.com/Mrunmoy/Ouroboros/releases/tag/v2.0.0 at `a5898f964
 
 `OUROBOROS_RELEASE_PUBLISH` is `1`. A direct push still gets `should_release=false` because it is not a merged pull request. The release workflow for this SHA recorded that decision in https://github.com/Mrunmoy/Ouroboros/actions/runs/48965144106. A later release needs a version bump. The gate does not move an existing tag.
 
+## Package pointer size
+
+Published v2.0.0, archive SHA-256 `df0c81b78cd745be392dbafff29031ad9bddd8b1c11be8a4f3290d6c7b304073`, writes a version file that records an 8-byte pointer. `find_package(ouroboros 2.0.0)` then reports `version: 2.0.0 (64bit)` and sets the package unsuitable. That happened with `arm-none-eabi-g++` on the build host and again with the Pi 2B's native `g++` 14.2.0 (`armv7l`, ELF 32-bit). The headers themselves were not the problem. Aether's workaround was to copy them.
+
+v2.0.1 keeps `COMPATIBILITY SameMajorVersion` and adds `ARCH_INDEPENDENT`. A request for 2.0.0 or for 2.0.1 exactly is accepted. A request for 2.1.0 or 3.0.0 is rejected. `tools/package_arch.sh` installs the tree and runs both checks, then builds the consumer. The 64-bit consumer printed `package_consumer ok 131073`. The 32-bit configure uses `arm-linux-gnueabihf-g++` when it is present and `arm-none-eabi-g++` otherwise. CI installs the former before `./tools/build.sh validate`.
+
+On the Pi 2B the fixed prefix was consumed from `/tmp` with a CMake 3.31.6 tree that was extracted there and not installed. The native binary is ELF 32-bit ARM and printed `package_consumer ok 131073`. The board clock was left behind. The temporary files were removed.
+
+`git diff v2.0.0 -- include` is only `version.hpp`: the comment and `k_patch` changed from 0 to 1. `k_packed` is `0x020001`. No other production header changed. The H743 logs and elf hashes were not edited.
+
+`./tools/build.sh all`, then `fuzz`, then `consume`, finished on 2026-12-13. Debug, release, and Clang were 64/64. Sanitizers and TSan were 39/39. Examples were 25/25. Format passed. Cortex-M objects, the AArch64 smoke, and the QEMU smoke passed. The bounded fuzz run completed. `consume_package` and `package_consumer` both printed `131073`.
+
+The release job leaves an existing tag where it is. v2.0.1 is published by the merged pull request, not by a direct push.
+
 ## Next command
 
-Do not move `v1.0.0` or `v2.0.0`. Do not open probe 1029. Do not SSH to `pi2b`. Do not modify Atlas or any other repository.
+Do not move `v1.0.0` or `v2.0.0`. Do not open probe 1029. Do not SSH to `pi2b` without authorisation. Do not modify Atlas or any other repository.

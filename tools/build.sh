@@ -25,6 +25,7 @@ Commands:
   examples        Build and run host examples
   emulate         Run a QEMU image when qemu-system-arm and a toolchain exist
   consume         Install the package and build examples/consume_package
+  package-arch    Install and consume the package from 64-bit and 32-bit compilers
   benchmark       Footprint report and host throughput benchmarks
   fuzz            Bounded Clang libFuzzer run of the three rings
   soak            Continuous campaign. Default 30s smoke. Eight-hour evidence needs
@@ -256,6 +257,10 @@ cmd_consume() {
     ./build/consume/consume_ouroboros
 }
 
+cmd_package_arch() {
+    ./tools/package_arch.sh
+}
+
 cmd_fuzz() {
     local compiler
     if ! compiler="$(command -v clang++)"; then
@@ -339,6 +344,7 @@ cmd_validate() {
         ctest --test-dir build/host-sanitizers --output-on-failure
     fi
     cmd_consume
+    cmd_package_arch
     OUROBOROS_SOAK_SECONDS=5 cmd_soak
 }
 
@@ -374,6 +380,7 @@ case "${cmd}" in
         cmd_clang
         cmd_examples
         cmd_arm
+        cmd_package_arch
         cmd_arm64
         cmd_emulate
         ;;
@@ -387,6 +394,7 @@ case "${cmd}" in
     examples) cmd_examples ;;
     emulate) cmd_emulate ;;
     consume) cmd_consume ;;
+    package-arch) cmd_package_arch ;;
     benchmark) cmd_benchmark ;;
     fuzz) cmd_fuzz ;;
     soak) cmd_soak ;;

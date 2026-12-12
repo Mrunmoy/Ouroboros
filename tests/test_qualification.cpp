@@ -354,12 +354,12 @@ TEST(History, PinnedSamplesStayStableWhileWriterIsBlocked)
     ASSERT_EQ(snapshot.release(), ouroboros::status::k_ok);
 }
 
-TEST(Version, ReportsTwoZeroZero)
+TEST(Version, ReportsTwoZeroOne)
 {
     EXPECT_EQ(ouroboros::version::k_major, 2);
     EXPECT_EQ(ouroboros::version::k_minor, 0);
-    EXPECT_EQ(ouroboros::version::k_patch, 0);
-    EXPECT_EQ(ouroboros::version::k_packed, 0x020000u);
+    EXPECT_EQ(ouroboros::version::k_patch, 1);
+    EXPECT_EQ(ouroboros::version::k_packed, 0x020001u);
 }
 
 TEST(SpmcQueue, CapacityOneDoesNotOverwriteOrSpin)
