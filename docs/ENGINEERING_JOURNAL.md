@@ -141,7 +141,7 @@ On the Pi 2B the fixed prefix was consumed from `/tmp` with a CMake 3.31.6 tree 
 
 `./tools/build.sh all`, then `fuzz`, then `consume`, finished on 2026-12-13. Debug, release, and Clang were 64/64. Sanitizers and TSan were 39/39. Examples were 25/25. Format passed. Cortex-M objects, the AArch64 smoke, and the QEMU smoke passed. The bounded fuzz run completed. `consume_package` and `package_consumer` both printed `131073`.
 
-The release job leaves an existing tag where it is. v2.0.1 is published by the merged pull request, not by a direct push.
+The release job leaves an existing tag where it is. v2.0.1 is published by the merged pull request, not by a direct push. The archive configure does not build the test suite when `test/vendor/googletest` is absent. The release checkout does not fetch that submodule.
 
 ## Next command
 
