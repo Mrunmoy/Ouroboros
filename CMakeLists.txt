@@ -42,7 +42,12 @@ endif()
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     enable_testing()
     add_subdirectory(test)
-    add_subdirectory(tests)
+    # test/ returns before defining GTest when the submodule is absent.
+    # The release archive is that configure: it installs headers and must not
+    # require GoogleTest.
+    if(TARGET GTest::gtest_main)
+        add_subdirectory(tests)
+    endif()
 
     if(OUROBOROS_BUILD_EXAMPLES)
         add_subdirectory(examples)
