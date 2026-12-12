@@ -95,6 +95,15 @@ env["OUROBOROS_CI_HEAD_BRANCH"] = "feature"
 out = subprocess.check_output(["./tools/release.sh", "gate"], env=env, text=True)
 if "should_release=false" not in out:
     raise SystemExit(out)
+pulls = [{"mergedAt": "2026-01-01T00:00:00Z", "baseRefName": "main",
+          "mergeCommit": {"oid": sha}}]
+(root / "pulls.json").write_text(json.dumps(pulls))
+env["OUROBOROS_PULLS_JSON"] = str(root / "pulls.json")
+env["OUROBOROS_CI_EVENT"] = "push"
+env["OUROBOROS_CI_HEAD_BRANCH"] = "main"
+out = subprocess.check_output(["./tools/release.sh", "gate"], env=env, text=True)
+if "should_release=true" not in out:
+    raise SystemExit(out)
 print("[release] Gate fixtures passed.")
 PY
 }

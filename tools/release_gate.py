@@ -50,14 +50,23 @@ def _is_successful_main_push(run: dict[str, Any], sha: str) -> bool:
     )
 
 
+def _base_ref(pull: dict[str, Any]) -> str:
+    """Return the pull request base branch from either JSON shape."""
+    named = _field(pull, "baseRefName")
+    if isinstance(named, str) and named:
+        return named
+    base = pull.get("base") or {}
+    ref = base.get("ref")
+    return ref if isinstance(ref, str) else ""
+
+
 def _merged_to_main(pulls: list[dict[str, Any]], sha: str) -> bool:
     """True when sha is the merge commit of a pull request into main."""
     for pull in pulls:
         merged_at = _field(pull, "merged_at", "mergedAt")
         if not merged_at:
             continue
-        base = pull.get("base") or {}
-        if base.get("ref") != "main":
+        if _base_ref(pull) != "main":
             continue
         merge = pull.get("mergeCommit") or {}
         merge_sha = _field(pull, "merge_commit_sha") or merge.get("oid")

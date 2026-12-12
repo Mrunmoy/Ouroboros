@@ -63,7 +63,7 @@ jobs:
               echo "should_release=false" | tee "${RUNNER_TEMP}/decision.txt"
               echo "reason=untrusted pull request" | tee -a "${RUNNER_TEMP}/decision.txt"
             else
-              gh pr list --state merged --base main --search "${OUROBOROS_RELEASE_SHA}" --json mergedAt,mergeCommit,base \
+              gh pr list --state merged --base main --search "${OUROBOROS_RELEASE_SHA}" --json mergedAt,mergeCommit,baseRefName \
                 > "${RUNNER_TEMP}/pulls.json"
               OUROBOROS_PULLS_JSON="${RUNNER_TEMP}/pulls.json" ./tools/release.sh gate | tee "${RUNNER_TEMP}/decision.txt"
             fi
