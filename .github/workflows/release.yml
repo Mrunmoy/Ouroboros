@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${OUROBOROS_RELEASE_EVENT}" = "workflow_dispatch" ]; then
-            gh run list --workflow ci.yml --commit "${OUROBOROS_RELEASE_SHA}" --json name,headSha,headBranch,event,conclusion,path \
+            gh run list --workflow ci.yml --commit "${OUROBOROS_RELEASE_SHA}" --json name,headSha,headBranch,event,conclusion \
               > "${RUNNER_TEMP}/runs.json"
             OUROBOROS_CI_RUNS_JSON="${RUNNER_TEMP}/runs.json" ./tools/release.sh gate | tee "${RUNNER_TEMP}/decision.txt"
           else

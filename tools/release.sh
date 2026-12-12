@@ -147,7 +147,7 @@ cmd_trigger() {
             exit 1
         fi
     fi
-    gh run list --workflow ci.yml --commit "${sha}" --branch main --json name,headSha,headBranch,event,conclusion,path \
+    gh run list --workflow ci.yml --commit "${sha}" --branch main --json name,headSha,headBranch,event,conclusion \
         > build/release-runs.json
     local decision
     decision="$(OUROBOROS_RELEASE_EVENT=workflow_dispatch OUROBOROS_RELEASE_SHA="${sha}" \
