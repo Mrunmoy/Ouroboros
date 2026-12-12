@@ -2,7 +2,7 @@
 
 Read this before editing. Update it before stopping. Do not push, tag, or publish. Do not modify Aether or any other repository.
 
-Last updated: 2026-12-12. The public API is unchanged. `origin/main` is the rewritten `85745052e59507e981c2494f00286a1a6c533d49`. The STM32H743 eight-hour run on probe 1029 printed `FINAL` with `fault=0`. The UART logger was stopped and the probe was relinquished. v2.0.0 is not tagged until the publication commit is green on main.
+Last updated: 2026-12-12. The public API is unchanged from `85745052e59507e981c2494f00286a1a6c533d49`. v2.0.0 is `a5898f9649e13f479b29794aad7531c5f0e270c9`. v1.0.0 remains `df296508079fc47de9775cf9f027ac03c9cdbae9`. The STM32H743 probe was relinquished. Do not retag v2.0.0 and do not open probe 1029.
 
 ## Current commits
 
@@ -125,8 +125,10 @@ Accepted and delivered are equal after the final drain. Rejected counts are `k_f
 
 ## Publication
 
-v2.0.0 is still not tagged. The physical run met `unexpected=0`, `sentinel=0`, and `fault=0`. The uncommitted CI and release-script edits are not on `main`. `./tools/release.sh trigger` publishes only when `OUROBOROS_RELEASE_PUBLISH=1` and the gate sees a successful CI push of that exact commit. It does not move `v1.0.0`. Do not put `qualification/evidence`, this journal, or the private recovery tree into the package.
+v2.0.0 is https://github.com/Mrunmoy/Ouroboros/releases/tag/v2.0.0 at `a5898f9649e13f479b29794aad7531c5f0e270c9`. CI run https://github.com/Mrunmoy/Ouroboros/actions/runs/48964969119 was a successful push of that SHA on main. The downloaded archive SHA-256 is `df0c81b78cd745be392dbafff29031ad9bddd8b1c11be8a4f3290d6c7b304073`. Its headers match `85745052e59507e981c2494f00286a1a6c533d49`. `v1.0.0` was not moved.
+
+`OUROBOROS_RELEASE_PUBLISH` is `1`. A direct push still gets `should_release=false` because it is not a merged pull request. The release workflow for this SHA recorded that decision in https://github.com/Mrunmoy/Ouroboros/actions/runs/48965144106. A later release needs a version bump. The gate does not move an existing tag.
 
 ## Next command
 
-Do not tag v2.0.0 until the CI and release-script fixes are committed by an ordinary commit and that exact SHA is green. Do not SSH to `pi2b`. Do not start the host campaigns again. Do not modify Atlas or any other repository.
+Do not move `v1.0.0` or `v2.0.0`. Do not open probe 1029. Do not SSH to `pi2b`. Do not modify Atlas or any other repository.
