@@ -1,0 +1,9 @@
+#include "stm32h7xx_ll_rcc.h"
+
+#ifndef RCC_HSICALIBRATION_DEFAULT
+#define RCC_HSICALIBRATION_DEFAULT 0x40U
+#endif
+
+#ifndef RCC_CSICALIBRATION_DEFAULT
+#define RCC_CSICALIBRATION_DEFAULT 0x20U
+#endif

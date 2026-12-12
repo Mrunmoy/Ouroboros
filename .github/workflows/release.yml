@@ -55,25 +55,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${OUROBOROS_RELEASE_EVENT}" = "workflow_dispatch" ]; then
-            gh run list --workflow ci.yml --commit "${OUROBOROS_RELEASE_SHA}" --json name,headSha,headBranch,event,conclusion \
+            gh run list --workflow ci.yml --commit "${OUROBOROS_RELEASE_SHA}" --json name,headSha,headBranch,event,conclusion,path \
               > "${RUNNER_TEMP}/runs.json"
-            # gh field names differ from the gate. Normalise them.
-            python3 - <<'PY'
-import json, os
-from pathlib import Path
-src = Path(os.environ["RUNNER_TEMP"]) / "runs.json"
-rows = []
-for run in json.loads(src.read_text() or "[]"):
-    rows.append({
-        "name": run.get("name"),
-        "path": ".github/workflows/ci.yml",
-        "head_sha": run.get("headSha"),
-        "head_branch": run.get("headBranch"),
-        "event": run.get("event"),
-        "conclusion": run.get("conclusion"),
-    })
-src.write_text(json.dumps(rows))
-PY
             OUROBOROS_CI_RUNS_JSON="${RUNNER_TEMP}/runs.json" ./tools/release.sh gate | tee "${RUNNER_TEMP}/decision.txt"
           else
             if [ "${{ github.event.workflow_run.event }}" = "pull_request" ] && [ "${{ github.event.workflow_run.head_repository.full_name }}" != "${{ github.repository }}" ]; then
@@ -81,21 +64,7 @@ PY
               echo "reason=untrusted pull request" | tee -a "${RUNNER_TEMP}/decision.txt"
             else
               gh pr list --state merged --base main --search "${OUROBOROS_RELEASE_SHA}" --json mergedAt,mergeCommit,base \
-                > "${RUNNER_TEMP}/pulls-raw.json"
-              python3 - <<'PY'
-import json, os
-from pathlib import Path
-raw = json.loads(Path(os.environ["RUNNER_TEMP"], "pulls-raw.json").read_text() or "[]")
-rows = []
-for pull in raw:
-    merge = pull.get("mergeCommit") or {}
-    rows.append({
-        "merged_at": pull.get("mergedAt"),
-        "merge_commit_sha": merge.get("oid"),
-        "base": {"ref": (pull.get("base") or {}).get("ref", "")},
-    })
-Path(os.environ["RUNNER_TEMP"], "pulls.json").write_text(json.dumps(rows))
-PY
+                > "${RUNNER_TEMP}/pulls.json"
               OUROBOROS_PULLS_JSON="${RUNNER_TEMP}/pulls.json" ./tools/release.sh gate | tee "${RUNNER_TEMP}/decision.txt"
             fi
           fi

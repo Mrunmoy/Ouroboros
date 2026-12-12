@@ -1,0 +1,9 @@
+THREADX H743
+task
+CASE threadx_saturation PASS
+CASE threadx_history PASS
+CASE threadx_spsc PASS
+CASE threadx_mpsc PASS
+CASE threadx_spmc PASS
+CASE threadx_dma PASS
+SUMMARY pass=6 fail=0

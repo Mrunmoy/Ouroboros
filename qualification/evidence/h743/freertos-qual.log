@@ -1,0 +1,9 @@
+FREERTOS H743
+task
+CASE freertos_saturation PASS
+CASE freertos_history PASS
+CASE freertos_spsc PASS
+CASE freertos_mpsc PASS
+CASE freertos_spmc PASS
+CASE freertos_dma PASS
+SUMMARY pass=6 fail=0

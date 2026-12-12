@@ -41,3 +41,23 @@ Native x86-64, Linux `6.8.0-138-generic`, 2 CPUs, g++ 13.3.0 `-O2 -march=native`
 The history rollover count is the sample index wrapping. Ninety wraps of 2^32 matches the writes delivered.
 
 These runs are desktop and Raspberry Pi Linux processes. They are not Cortex-M cycle counts and they are not a physical DMA test.
+
+The host tree named above is the pre-rewrite commit `502123f299241ea32796c9b37fb01fbc5e1731d0`. The rewritten commit `432380de7405e09a14fc53bc72f4f7664902a3a7` has that same tree. Public headers at `85745052e59507e981c2494f00286a1a6c533d49` match it. The saved host logs still name `502123f` and were not edited.
+
+## STM32H743 physical campaign
+
+Probe serial 1029. Started `2026-12-12T01:38:25Z`. Library commit `85745052e59507e981c2494f00286a1a6c533d49`. Firmware SHA-256 `e8cfa172bbd09cb89755476645ce8315870ec679557480067d5fbbc58555d6f3`. The log is `qualification/evidence/h743/endurance-uart.log`. The image is bare metal: one foreground producer, one TIM6 consumer, a drained cancel, a DMA publish that takes external ownership, and saturation rejects. There is no heap in that image. The uint32 sequence rolled once between 21480 s and 21540 s.
+
+```
+FINAL s=28800 accepted=5753194799 rejected=146069365293 cancelled=1403903 delivered=5753194799 unexpected=0 sentinel=0 dma=1403903 rollover=1 fault=0
+```
+
+Accepted and delivered are equal after the final drain. `rejected` is `k_full`. `cancelled` counts reservations that were not published. `dma` counts published DMA pairs. Those two counts match because each service window did one cancel and one DMA pair.
+
+An earlier image, SHA-256 `a74fef173c7dd5a32a0686642ac99c6b2bfbef48c9bce515a101ab697f26ba78`, stayed saturated. Its one minute is `qualification/evidence/h743/endurance-uart-starved.log`:
+
+```
+TICK s=60 accepted=12000016 rejected=300216308 cancelled=0 delivered=12000000 unexpected=0 sentinel=0 rollover=0 fault=0
+```
+
+That image recorded `cancelled=0` and did not report a DMA pair. It was replaced before the eight hours. It is not the accepted campaign.

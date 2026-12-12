@@ -138,24 +138,8 @@ cmd_trigger() {
             exit 1
         fi
     fi
-    gh run list --workflow ci.yml --commit "${sha}" --branch main --json name,headSha,headBranch,event,conclusion \
+    gh run list --workflow ci.yml --commit "${sha}" --branch main --json name,headSha,headBranch,event,conclusion,path \
         > build/release-runs.json
-    python3 - <<'PY'
-import json
-from pathlib import Path
-src = Path("build/release-runs.json")
-rows = []
-for run in json.loads(src.read_text() or "[]"):
-    rows.append({
-        "name": run.get("name"),
-        "path": ".github/workflows/ci.yml",
-        "head_sha": run.get("headSha"),
-        "head_branch": run.get("headBranch"),
-        "event": run.get("event"),
-        "conclusion": run.get("conclusion"),
-    })
-src.write_text(json.dumps(rows))
-PY
     local decision
     decision="$(OUROBOROS_RELEASE_EVENT=workflow_dispatch OUROBOROS_RELEASE_SHA="${sha}" \
         OUROBOROS_CI_RUNS_JSON=build/release-runs.json ./tools/release.sh gate)"

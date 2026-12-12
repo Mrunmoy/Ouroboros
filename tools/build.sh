@@ -278,9 +278,16 @@ cmd_fuzz() {
         -DCMAKE_CXX_STANDARD=20 -DOUROBOROS_BUILD_FUZZ=ON -DOUROBOROS_BUILD_EXAMPLES=OFF \
         -DCMAKE_CXX_FLAGS="${flags}"
     cmake --build build/fuzz -j"$(jobs)" --target fuzz_spsc fuzz_mpsc fuzz_spmc
-    local target
+    local target status
     for target in fuzz_spsc fuzz_mpsc fuzz_spmc; do
+        set +e
         timeout 20 "build/fuzz/test/fuzz/${target}" -max_total_time=15 -timeout=2
+        status=$?
+        set -e
+        if [[ ${status} -ne 0 && ${status} -ne 124 ]]; then
+            echo "Error: ${target} exited ${status}." >&2
+            return "${status}"
+        fi
     done
     echo "[build] Fuzz targets completed a bounded run. This is not an exhaustive campaign."
 }
@@ -335,6 +342,27 @@ cmd_validate() {
     OUROBOROS_SOAK_SECONDS=5 cmd_soak
 }
 
+cmd_clang() {
+    local stdlib_dir gcc_major header_dir triple_dir
+    stdlib_dir="$(dirname "$(g++ -print-file-name=libstdc++.so)")"
+    gcc_major="$(g++ -dumpversion | cut -d. -f1)"
+    header_dir="/usr/include/c++/${gcc_major}"
+    triple_dir="/usr/include/x86_64-linux-gnu/c++/${gcc_major}"
+    local extra_cxx=()
+    if [[ -f "${stdlib_dir}/libstdc++.so" ]]; then
+        export LIBRARY_PATH="${stdlib_dir}${LIBRARY_PATH:+:${LIBRARY_PATH}}"
+    fi
+    if [[ -f "${header_dir}/atomic" && -d "${triple_dir}" ]]; then
+        extra_cxx+=("-isystem" "${header_dir}" "-isystem" "${triple_dir}")
+    fi
+    if ((${#extra_cxx[@]} > 0)); then
+        rm -rf build/host-clang
+        CXXFLAGS="${extra_cxx[*]}${CXXFLAGS:+ ${CXXFLAGS}}" run_preset host-clang
+    else
+        run_preset host-clang
+    fi
+}
+
 cmd="${1:-all}"
 case "${cmd}" in
     all)
@@ -343,7 +371,7 @@ case "${cmd}" in
         run_preset host-release
         run_preset host-sanitizers
         run_preset host-tsan
-        run_preset host-clang
+        cmd_clang
         cmd_examples
         cmd_arm
         cmd_arm64
@@ -353,25 +381,7 @@ case "${cmd}" in
     release) run_preset host-release ;;
     sanitizers) run_preset host-sanitizers ;;
     tsan) run_preset host-tsan ;;
-    clang)
-        stdlib_dir="$(dirname "$(g++ -print-file-name=libstdc++.so)")"
-        gcc_major="$(g++ -dumpversion | cut -d. -f1)"
-        header_dir="/usr/include/c++/${gcc_major}"
-        triple_dir="/usr/include/x86_64-linux-gnu/c++/${gcc_major}"
-        extra_cxx=()
-        if [[ -f "${stdlib_dir}/libstdc++.so" ]]; then
-            export LIBRARY_PATH="${stdlib_dir}${LIBRARY_PATH:+:${LIBRARY_PATH}}"
-        fi
-        if [[ -f "${header_dir}/atomic" && -d "${triple_dir}" ]]; then
-            extra_cxx+=("-isystem" "${header_dir}" "-isystem" "${triple_dir}")
-        fi
-        if ((${#extra_cxx[@]} > 0)); then
-            rm -rf build/host-clang
-            CXXFLAGS="${extra_cxx[*]}${CXXFLAGS:+ ${CXXFLAGS}}" run_preset host-clang
-        else
-            run_preset host-clang
-        fi
-        ;;
+    clang) cmd_clang ;;
     arm) cmd_arm ;;
     arm64) cmd_arm64 ;;
     examples) cmd_examples ;;

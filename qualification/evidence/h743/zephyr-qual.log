@@ -1,0 +1,10 @@
+*** Booting nRF Connect SDK v3.2.4-4c3fc0d44534 ***
+*** Using Zephyr OS v4.2.99-9673eec75908 ***
+ZEPHYR H743
+CASE zephyr_saturation PASS
+CASE zephyr_history PASS
+CASE zephyr_spsc PASS
+CASE zephyr_mpsc PASS
+CASE zephyr_spmc PASS
+CASE zephyr_dma PASS
+SUMMARY pass=6 fail=0

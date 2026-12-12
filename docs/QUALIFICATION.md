@@ -1,6 +1,6 @@
 # Qualification
 
-Version under test: 2.0.0. The public headers live in `include/ouroboros/`. The legacy `inc/` rings are gone. These results are host, emulator, and RTOS-port runs. They are not physical-board timings and they are not a DMA-controller test.
+Version under test: 2.0.0. The public headers live in `include/ouroboros/`. The legacy `inc/` rings are gone. Host, emulator, and RTOS-port runs are below. The STM32H743 section is the physical qualification. Host numbers are not Cortex-M cycle counts.
 
 ## Test-count change
 
@@ -78,16 +78,52 @@ Producer and consumer in the Zephyr app share priority 0. `k_yield` only switche
 
 Host throughput and footprint are in `docs/PERFORMANCE.md`. Boost.Lockfree is not installed, so that comparison was not executed. FreeRTOS stream buffers and Zephyr message queues were not timed against the rings: both include a scheduler wait, and a wait-free transfer is a different workload. Timing them together would report the scheduler, not the buffer. The RTOS runs above are correctness runs.
 
+## STM32H743, CMSIS-DAP serial 1029
+
+The board is an STM32H743 at 400 MHz. The measured D-cache line is 32 bytes. The chip id printed by the bare-metal image is `537093200`. Production headers were not changed for this run: `include/` at `85745052e59507e981c2494f00286a1a6c533d49` is the qualified library. Firmware lives in `hw/stm32h743/`. It is not part of the installed package. The probe was relinquished after the campaign. These results are not a reason to open it again.
+
+The library does not program DMA and does not emit cache instructions. The firmware does. SPSC remains one producer and one consumer. SPMC on this single core is work distribution, not broadcast. `irq_mask` is a single-core critical section.
+
+Bare-metal log `qualification/evidence/h743/bare-metal-qual.log`, elf SHA-256 `30f49865870edc3e058762ceb898eb3d8464e5f283732743216b23a5e7466ede`, `SUMMARY pass=10 fail=0`.
+
+| Case | Result |
+|---|---|
+| Second SPSC producer | SKIP, one producer and one consumer only |
+| SPMC broadcast | SKIP, work distribution, not broadcast |
+| `irq_mask` as multicore synchronisation | SKIP, single-core mask only |
+| SPSC copy order, saturation, cancel and external ownership | PASS |
+| DMA into a line-aligned reservation, cache clean and invalidate, USART DMA | PASS |
+| SPSC index laps, history pin, IRQ mask, TIM6 producer | PASS |
+| Nested MPSC producers, SPMC preemption | PASS |
+
+One cycle at 400 MHz is 2.5 ns. The sample loop and the 50 ms window are both reported. The window also checks checksums and reads the cycle counter.
+
+| Measurement | min | p50 | p99 | max |
+|---|---:|---:|---:|---:|
+| SPSC copy push and pop, cycles | 186 | 186 | 186 | 257 |
+| SPSC zero-copy reserve, commit, reserve, release, cycles | 111 | 112 | 112 | 344 |
+| Volatile baseline store, cycles | 10 | 10 | 10 | 12 |
+| Clean one 32-byte line, including barriers, cycles | 59 | 59 | 59 | 63 |
+| Invalidate one 32-byte line, including barriers, cycles | 59 | 59 | 59 | 63 |
+
+A 50 ms window moved 104712 copy pairs and 57142 zero-copy pairs. The baseline loop completed 799999 iterations in that window. DMA1 moved 32 bytes, including driver setup, in 465 cycles. The TIM6 body, excluding exception entry, used 6130 cycles across 51 interrupts and peaked at 180. Text 12300, data 4, bss 10424, SPSC storage 352, stack used 1472 of 8192.
+
+| Kernel | Log | Elf SHA-256 | Result |
+|---|---|---|---|
+| FreeRTOS V10.6.2, static allocation | `freertos-qual.log` | `05c352d7ca301f0504f066309418760819dde745986a83aa016e5cb7a4ef9221` | pass=6 fail=0 |
+| ThreadX cortex-m7 | `threadx-qual.log` | `99cb2f17e4968819839fc43f062da8a189eb9cc4ce2a42da3e8857b07c497b83` | pass=6 fail=0 |
+| Zephyr 4.2.99, nRF Connect SDK v3.2.4 | `zephyr-qual.log` | `df73fcf2684baf25a7441787bce6a4db102ca4dce1592d5a6508c88c24ab3b36` | pass=6 fail=0 |
+
+Each kernel ran saturation, history, SPSC, MPSC, SPMC work distribution, and a DMA publish. The Zephyr log includes the Zephyr boot banner. The host FreeRTOS, ThreadX, and Zephyr examples earlier in this file are stand-ins. They are not these images.
+
 ## Eight-hour runs
 
 The continuous campaigns and the meaning of `delivered` and `rejected` are in [ENDURANCE.md](ENDURANCE.md). The Raspberry Pi wall clock was behind the build host. That discrepancy is recorded there and was not edited out of the saved log. The run length is the monotonic `elapsed_ms` of 28800000.
 
 ## Publication
 
-`./tools/release.sh package` writes `dist/ouroboros-v2.0.0.tar.gz`. The archive is the headers, the CMake package, the license, and the README. It does not contain the tests or GoogleTest. SHA-256:
+`./tools/release.sh package` writes `dist/ouroboros-v2.0.0.tar.gz`. The archive is the headers, the CMake package, the license, and the README. It does not contain tests, evidence, firmware, or GoogleTest. An earlier local archive hashed to `d2e3fa3de57c0417a89a4a3354048e9df741514a43a37b1ea1db3d86c06c02fc` before later README edits. The published asset checksum is the one attached to the GitHub release, checked by downloading that asset.
 
-`d2e3fa3de57c0417a89a4a3354048e9df741514a43a37b1ea1db3d86c06c02fc`
+`examples/consume_package` against an install of this package prints `consume_package ok 131072`.
 
-`examples/consume_package` against that install printed `consume_package ok 131072`.
-
-`.github/workflows/release.yml` calls `gh release create` only when the repository variable `OUROBOROS_RELEASE_PUBLISH` is `1`. That variable is not set. Nothing in this qualification pushes, tags, or publishes.
+`.github/workflows/release.yml` creates a GitHub release only when `OUROBOROS_RELEASE_PUBLISH` is `1` and the gate accepts the commit. A direct push does not satisfy the merged-pull-request path. `v1.0.0` stays at `df296508079fc47de9775cf9f027ac03c9cdbae9`.

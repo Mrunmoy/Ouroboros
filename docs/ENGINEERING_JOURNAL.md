@@ -2,22 +2,26 @@
 
 Read this before editing. Update it before stopping. Do not push, tag, or publish. Do not modify Aether or any other repository.
 
-Last updated: 2026-12-10. The v2.0.0 feature freeze remains `502123f`. The public API does not grow unless a freeze-blocking defect shows up. Do not push, tag, or publish.
+Last updated: 2026-12-12. The public API is unchanged. `origin/main` is the rewritten `85745052e59507e981c2494f00286a1a6c533d49`. The STM32H743 eight-hour run on probe 1029 printed `FINAL` with `fault=0`. The UART logger was stopped and the probe was relinquished. v2.0.0 is not tagged until the publication commit is green on main.
 
 ## Current commits
 
-Published history and the tag `v1.0.0` (`df296508079fc47de9775cf9f027ac03c9cdbae9`) are unchanged. Local `main` is ahead of `origin/main` and has not been pushed.
+`v1.0.0` remains `df296508079fc47de9775cf9f027ac03c9cdbae9`. The owner approved one history rewrite. `origin/main` matches local `main` at `85745052e59507e981c2494f00286a1a6c533d49`. The parent of the first rewritten commit is still the published `4fed4da8cacadd37b8ab2eb37b88fe761ca4a2dd`. Author and committer are `mrunmoy <mrumoy@gmail.com>`. The endurance tree is `432380de7405e09a14fc53bc72f4f7664902a3a7`, the same tree as the old `502123f299241ea32796c9b37fb01fbc5e1731d0`. The saved host logs still name `502123f` and were not edited. Do not force-push again.
+
+The short names below are the rewritten commits. Do not check out the pre-rewrite names.
 
 | Commit | Subject |
 |---|---|
-| `4fed4da` | Add Windows and macOS CI jobs (#8) — last published commit |
-| `f657ffa` | fix(ring): stop capacity-one overwrite and bound CAS retries |
-| `23fcd50` | feat(api): add C++20 zero-copy queues and circular history |
-| `7ab380a` | build: add canonical scripts, examples, and host qualification |
-| `23e5154` | feat(api)!: replace the legacy rings with the C++20 v2 surface |
-| `667429e` | build: run a QEMU Cortex-M smoke and document v2 |
-| `ebadbaf` | docs: record the v2 checkpoint and the remaining commands |
-| this commit | feature freeze: regression coverage, RTOS ports, and the contracts |
+| `4fed4da` | Add Windows and macOS CI jobs (#8) — unchanged parent |
+| `1bf3f4c` | fix(ring): stop capacity-one overwrite and bound CAS retries |
+| `50b6199` | feat(api): add C++20 zero-copy queues and circular history |
+| `d13b505` | build: add canonical scripts, examples, and host qualification |
+| `c6ff513` | feat(api)!: replace the legacy rings with the C++20 v2 surface |
+| `4c4628d` | build: run a QEMU Cortex-M smoke and document v2 |
+| `75ba889` | docs: record the v2 checkpoint and the remaining commands |
+| `bce0a49` | test: qualify the v2.0.0 feature freeze |
+| `432380d` | build: make the local release archive reproducible |
+| `8574505` | docs: record endurance results and gate the v2.0.0 release |
 
 Proposed release is **v2.0.0**. The v1 camelCase headers in `inc/` are gone. Do not restore them. Do not move `v1.0.0`.
 
@@ -101,12 +105,28 @@ A missing required tool exits 1 and writes `build/limitations/`. Do not turn tha
 - Shared memory has no pointers. `attach` does not reset.
 - Publication stays off unless `OUROBOROS_RELEASE_PUBLISH=1`. The release workflow calls `gh release create` only in that case. Do not set it here.
 
+## STM32H743, probe 1029 only
+
+The board is an STM32H743 at 400 MHz. D-cache line measured 32 bytes. No production header changed. Unsupported combinations were printed `SKIP` and were not run: a second SPSC producer, SPMC broadcast, and `irq_mask` as multicore synchronisation.
+
+Bare metal, log `qualification/evidence/h743/bare-metal-qual.log`, elf `30f49865870edc3e058762ceb898eb3d8464e5f283732743216b23a5e7466ede`, `SUMMARY pass=10 fail=0`. At 400 MHz one cycle is 2.5 ns. Sampled SPSC copy push+pop was min/p50/p99 186 cycles (465 ns) and max 257 (642.5 ns). Sampled zero-copy reserve/commit/reserve/release was min 111 (277.5 ns), p50/p99 112 (280 ns), max 344 (860 ns). A 50 ms window delivered 104712 copy pairs and 57142 zero-copy pairs. The zero-copy window includes checksum and cycle-counter reads, so it is not the same number as the sample. A volatile baseline store was 10 cycles typical, max 12. Cleaning or invalidating one 32-byte line, including the barriers, was 59 cycles typical, max 63. DMA1 memory-to-memory of 32 bytes, including driver setup, was 465 cycles. The TIM6 body, excluding exception entry, averaged about 120 cycles and peaked at 180 over 51 interrupts in 100 ms. Text 12300, data 4, bss 10424, SPSC storage 352, stack used 1472 of 8192.
+
+FreeRTOS V10.6.2, static allocation only, elf `05c352d7ca301f0504f066309418760819dde745986a83aa016e5cb7a4ef9221`, `SUMMARY pass=6 fail=0`. ThreadX cortex-m7, elf `99cb2f17e4968819839fc43f062da8a189eb9cc4ce2a42da3e8857b07c497b83`, `SUMMARY pass=6 fail=0`. Zephyr 4.2.99 from nRF Connect SDK v3.2.4, elf `df73fcf2684baf25a7441787bce6a4db102ca4dce1592d5a6508c88c24ab3b36`, boot banner present, `SUMMARY pass=6 fail=0`. Each kernel ran saturation, history, SPSC, MPSC, SPMC work distribution, and a DMA publish into an SPSC reservation. The nRF Connect SDK tree, the ThreadX tree, and the Cube tree were not modified.
+
+## Physical endurance
+
+Finished on probe 1029. Started `2026-12-12T01:38:25Z`. Library commit `85745052e59507e981c2494f00286a1a6c533d49`. Firmware `build/h743/endurance.elf`, SHA-256 `e8cfa172bbd09cb89755476645ce8315870ec679557480067d5fbbc58555d6f3`. UART log `qualification/evidence/h743/endurance-uart.log` (481 lines). The image is bare metal: one TIM6 consumer, one foreground producer, DMA publish with external ownership, a drained cancel window, and saturation rejects. `nm` showed no malloc or operator new. The uint32 sequence rolled once between `s=21480` and `s=21540`. The closing line is:
+
+```
+FINAL s=28800 accepted=5753194799 rejected=146069365293 cancelled=1403903 delivered=5753194799 unexpected=0 sentinel=0 dma=1403903 rollover=1 fault=0
+```
+
+Accepted and delivered are equal after the final drain. Rejected counts are `k_full` backpressure. Cancelled counts are reservations that were not published. Each service window cancelled one reservation and published one DMA pair, so `cancelled` equals `dma`. An earlier image, `a74fef173c7dd5a32a0686642ac99c6b2bfbef48c9bce515a101ab697f26ba78`, stayed saturated and recorded `cancelled=0`. It was replaced before the eight hours. Its one minute is `endurance-uart-starved.log` and is not the campaign.
+
 ## Publication
 
-The owner authorised v2.0.0. Production headers match `502123f299241ea32796c9b37fb01fbc5e1731d0` (`git diff 502123f HEAD -- include` is empty). `docs/ENDURANCE.md` records the monotonic eight-hour results, the Pi wall-clock discrepancy, and the difference between FIFO deliveries, history writes, and backpressure rejections. The saved logs were not edited. `v1.0.0` stays at `df296508079fc47de9775cf9f027ac03c9cdbae9`.
-
-`./tools/release.sh trigger` publishes only when `OUROBOROS_RELEASE_PUBLISH=1` and the gate sees a successful CI push of that exact commit on main. It does not move an existing tag.
+v2.0.0 is still not tagged. The physical run met `unexpected=0`, `sentinel=0`, and `fault=0`. The uncommitted CI and release-script edits are not on `main`. `./tools/release.sh trigger` publishes only when `OUROBOROS_RELEASE_PUBLISH=1` and the gate sees a successful CI push of that exact commit. It does not move `v1.0.0`. Do not put `qualification/evidence`, this journal, or the private recovery tree into the package.
 
 ## Next command
 
-Do not start the endurance campaigns again. Do not SSH to `pi2b`. The remote trees have been removed.
+Do not tag v2.0.0 until the CI and release-script fixes are committed by an ordinary commit and that exact SHA is green. Do not SSH to `pi2b`. Do not start the host campaigns again. Do not modify Atlas or any other repository.

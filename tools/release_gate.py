@@ -26,6 +26,14 @@ def load_json_list(path: str | None) -> list[dict[str, Any]]:
     return payload
 
 
+def _field(record: dict[str, Any], *names: str) -> Any:
+    """Return the first present field. Accepts the gate names and the gh CLI names."""
+    for name in names:
+        if name in record and record.get(name) not in (None, ""):
+            return record.get(name)
+    return None
+
+
 def _is_successful_main_push(run: dict[str, Any], sha: str) -> bool:
     """True when this CI record is a green push of sha on main."""
     name = run.get("name")
@@ -35,8 +43,8 @@ def _is_successful_main_push(run: dict[str, Any], sha: str) -> bool:
     if path is not None and not str(path).endswith("/ci.yml") and path != "ci.yml":
         return False
     return (
-        run.get("head_sha") == sha
-        and run.get("head_branch") == "main"
+        _field(run, "head_sha", "headSha") == sha
+        and _field(run, "head_branch", "headBranch") == "main"
         and run.get("event") == "push"
         and run.get("conclusion") == "success"
     )
@@ -45,12 +53,15 @@ def _is_successful_main_push(run: dict[str, Any], sha: str) -> bool:
 def _merged_to_main(pulls: list[dict[str, Any]], sha: str) -> bool:
     """True when sha is the merge commit of a pull request into main."""
     for pull in pulls:
-        if not pull.get("merged_at"):
+        merged_at = _field(pull, "merged_at", "mergedAt")
+        if not merged_at:
             continue
         base = pull.get("base") or {}
         if base.get("ref") != "main":
             continue
-        if pull.get("merge_commit_sha") != sha:
+        merge = pull.get("mergeCommit") or {}
+        merge_sha = _field(pull, "merge_commit_sha") or merge.get("oid")
+        if merge_sha != sha:
             continue
         return True
     return False

@@ -1,0 +1,49 @@
+OURO H743 id=537093200 cache_line=32
+CASE spsc_two_producers SKIP reason=one_producer_one_consumer_only
+CASE spmc_broadcast SKIP reason=work_distribution_not_broadcast
+CASE irq_mask_multicore SKIP reason=single_core_mask_only
+METRIC spsc_copy_delivered=64
+METRIC spsc_copy_rejected=0
+CASE spsc_copy_order PASS
+METRIC spsc_sat_accepted=16
+METRIC spsc_sat_rejected=8
+METRIC spsc_sat_delivered=16
+CASE spsc_saturation PASS
+CASE spsc_cancel_ownership PASS
+METRIC dma_span=603981632
+METRIC dma_m2m_cycles=465
+DMA78
+CASE spsc_dma_cache PASS
+METRIC spsc_laps=256
+CASE spsc_index_laps PASS
+CASE history_pin PASS
+METRIC irq_mask_during=0
+METRIC irq_mask_after=16
+CASE irq_mask PASS
+METRIC spsc_irq_accepted=51
+METRIC spsc_irq_rejected=0
+METRIC spsc_irq_delivered=51
+METRIC spsc_irq_cycles=6130
+METRIC spsc_irq_cycles_max=180
+CASE spsc_irq PASS
+METRIC mpsc_accepted=303
+METRIC mpsc_rejected=0
+METRIC mpsc_delivered=303
+METRIC mpsc_nested=2
+CASE mpsc_nested PASS
+METRIC spmc_accepted=12
+METRIC spmc_delivered=12
+METRIC spmc_irq=8
+CASE spmc_preempt PASS
+PERF spsc_copy min=186 p50=186 p99=186 max=257
+PERF spsc_zero_copy min=111 p50=112 p99=112 max=344
+PERF baseline_store min=10 p50=10 p99=10 max=12
+PERF cache_clean_line min=59 p50=59 p99=59 max=63
+PERF cache_invalidate_line min=59 p50=59 p99=59 max=63
+METRIC spsc_copy_pairs=104712
+METRIC spsc_zero_copy_pairs=57142
+METRIC baseline_pairs=799999
+METRIC stack_used=1472
+METRIC stack_size=8192
+METRIC spsc_storage=352
+SUMMARY pass=10 fail=0
