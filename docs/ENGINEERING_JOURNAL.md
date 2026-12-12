@@ -2,7 +2,7 @@
 
 Read this before editing. Update it before stopping. Do not push, tag, or publish. Do not modify Aether or any other repository.
 
-Last updated: 2026-12-13. The queue, history, sync, cache, status, and layout headers are unchanged from v2.0.0. `version.hpp` is 2.0.1. v2.0.0 is `a5898f9649e13f479b29794aad7531c5f0e270c9`. v1.0.0 remains `df296508079fc47de9775cf9f027ac03c9cdbae9`. The STM32H743 probe was relinquished. Do not retag v2.0.0 and do not open probe 1029.
+Last updated: 2026-12-13. The queue, history, sync, cache, status, and layout headers are unchanged from v2.0.0. `version.hpp` is 2.0.1. v2.0.1 is `81c6dd10a06597a31e3edcbabf0115f271596c86`. v2.0.0 is `a5898f9649e13f479b29794aad7531c5f0e270c9`. v1.0.0 remains `df296508079fc47de9775cf9f027ac03c9cdbae9`. The STM32H743 probe was relinquished. Do not retag v2.0.0 or v2.0.1 and do not open probe 1029.
 
 ## Current commits
 
@@ -143,6 +143,8 @@ On the Pi 2B the fixed prefix was consumed from `/tmp` with a CMake 3.31.6 tree 
 
 The release job leaves an existing tag where it is. v2.0.1 is published by the merged pull request, not by a direct push. The archive configure does not build the test suite when `test/vendor/googletest` is absent. The release checkout does not fetch that submodule.
 
+v2.0.1 is https://github.com/Mrunmoy/Ouroboros/releases/tag/v2.0.1 at `81c6dd10a06597a31e3edcbabf0115f271596c86`. The main-push CI is https://github.com/Mrunmoy/Ouroboros/actions/runs/49035785413. The release workflow is https://github.com/Mrunmoy/Ouroboros/actions/runs/49035965920. The downloaded archive SHA-256 is `b68c270d9c83df927203d94c8987d0ea23d922df2f796b4e87ca335f27d6866a`. It contains headers, the CMake package, the license, and the README. Against the v2.0.0 archive, only `version.hpp` differs, and only in the version comment and `k_patch`. A 64-bit consumer of that download printed `package_consumer ok 131073`. `arm-none-eabi-g++` accepted `find_package(ouroboros 2.0.0)`. `v1.0.0` and `v2.0.0` were not moved.
+
 ## Next command
 
-Do not move `v1.0.0` or `v2.0.0`. Do not open probe 1029. Do not SSH to `pi2b` without authorisation. Do not modify Atlas or any other repository.
+Do not move `v1.0.0`, `v2.0.0`, or `v2.0.1`. Do not open probe 1029. Do not SSH to `pi2b` without authorisation. Do not modify Atlas or any other repository.
